@@ -20,16 +20,20 @@
 #define SCREEN_H  170
 
 // ── Colors (RGB565) ──────────────────────────────────────────────────
-#define COL_BG      0x0000  // black
-#define COL_TEXT    0xFFFF  // white
-#define COL_MUTED   0xAD13  // #a8a29e  stone grey
-#define COL_ORANGE  0xDBAA  // #d97757  Claude orange
-#define COL_GREEN   0x3693  // #34d399  gauge 0-30%
-#define COL_AMBER   0xFDE4  // #fbbf24  gauge 31-60% (yellow)
-#define COL_ORANGE2 0xFC87  // #fb923c  gauge 61-80% (orange)
-#define COL_RED     0xFB8E  // #f87171  gauge 81-100%
-#define COL_BLUE    0x5D9C  // #5ab0e6  ring gauge fill
-#define COL_TRACK   0x2187  // #26303a  ring background track
+#define COL_BG           0x1086  // #101330
+#define COL_TEXT         0xF7BF  // #F4F6FF
+#define COL_MUTED        0xBE3D  // #BBC5EE
+#define COL_ACCENT       0xC53F  // #C7A5FF
+#define COL_SUCCESS      0x5FB8  // #59F5C3
+#define COL_MODERATE     0x66DF  // #65D9FF
+#define COL_WARNING      0xFEAB  // #FFD45A
+#define COL_DANGER       0xFB31  // #FF668B
+#define COL_DROP         0x757F  // #70AEFF
+#define COL_TRACK        0x3A2E  // #394775
+#define COL_HEADER       0x214A  // #252954
+#define COL_BLUSH        0xFB13  // #FF639D
+#define COL_SLEEP_BODY   0x8396  // #8073B6
+#define COL_SLEEP_TEXT   0x94D8  // #909BC5
 
 #define AP_SSID_DEFAULT  "ESP32-Claude-Dashboard"
 #define AP_PASS_DEFAULT  "dashboard1"

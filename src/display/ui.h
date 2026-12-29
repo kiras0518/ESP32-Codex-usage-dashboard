@@ -23,7 +23,7 @@ struct Pose {
     int8_t by = 0;
     int8_t ex = 0;
     int8_t ey = 0;
-    uint16_t col = COL_ORANGE;
+    uint16_t col = COL_ACCENT;
     bool blush = false;
 };
 
@@ -34,11 +34,11 @@ struct GuyFrame {
     int dy;
 };
 
-static constexpr uint16_t C_BODY  = COL_ORANGE;
+static constexpr uint16_t C_BODY  = COL_ACCENT;
 static constexpr uint16_t C_EYE   = COL_BG;
-static constexpr uint16_t C_BLUSH = 0xFD11;
+static constexpr uint16_t C_BLUSH = COL_BLUSH;
 static constexpr uint16_t C_BUB   = COL_TEXT;
 static constexpr uint16_t C_MID   = COL_MUTED;
 static constexpr uint16_t C_FAINT = COL_TRACK;
-static constexpr uint16_t C_WARN  = COL_AMBER;
-static constexpr uint16_t C_DROP  = COL_BLUE;
+static constexpr uint16_t C_WARN  = COL_WARNING;
+static constexpr uint16_t C_DROP  = COL_DROP;

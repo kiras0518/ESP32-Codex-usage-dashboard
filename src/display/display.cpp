@@ -108,14 +108,14 @@ static void resetCountdown(const char* iso, char* out, size_t len) {
 }
 
 static uint16_t usageColor(uint8_t pct) {
-    if (pct <= 30) return COL_GREEN;
-    if (pct <= 60) return COL_AMBER;
-    if (pct <= 80) return COL_ORANGE2;
-    return COL_RED;
+    if (pct <= 30) return COL_SUCCESS;
+    if (pct <= 60) return COL_MODERATE;
+    if (pct <= 80) return COL_WARNING;
+    return COL_DANGER;
 }
 
 static void topBar(const char* suffix = nullptr) {
-    g_spr.fillRect(0, 0, SCREEN_W, 18, 0x2104);
+    g_spr.fillRect(0, 0, SCREEN_W, 18, COL_HEADER);
     char title[64];
     const DashboardStatus& header = g_screen == SCR_ERROR ? g_errorStatus : g_status;
     char fallback[16] = "CLAUDE";
@@ -133,7 +133,7 @@ static void topBar(const char* suffix = nullptr) {
     text(fitted, 6, 3, COL_MUTED);
     if (header.activeCount > 1) {
         char count[8]; snprintf(count, sizeof(count), "+%u", header.activeCount - 1);
-        g_spr.fillRoundRect(218, 2, 28, 14, 7, COL_ORANGE);
+        g_spr.fillRoundRect(218, 2, 28, 14, 7, COL_ACCENT);
         text(count, 232, 3, COL_BG, TC_DATUM);
     }
 }
@@ -178,7 +178,7 @@ static void drawIdle(uint32_t t) {
         char cd[16], line[28]; resetCountdown(u.resetsAt, cd, sizeof(cd));
         snprintf(line, sizeof(line), "reset in %s", cd); text(line, 234, 132, COL_MUTED, TC_DATUM);
     }
-    if (g_usage.stale) text("STALE", 8, 152, COL_AMBER);
+    if (g_usage.stale) text("STALE", 8, 152, COL_WARNING);
     buttonTabs("Usage", "Sleep");
 }
 
@@ -211,7 +211,7 @@ static void drawWorking(uint32_t t) {
     drawGuy(14 + 3 * lroundf(tri * 10), 78, 3, p);
     const char* tool = g_status.tool[0] ? g_status.tool : "Tool";
     int badgeW = min(g_spr.textWidth(tool) + 14, 136);
-    g_spr.fillRoundRect(172, 30, badgeW, 20, 4, COL_ORANGE); text(tool, 172 + badgeW / 2, 33, COL_BG, TC_DATUM);
+    g_spr.fillRoundRect(172, 30, badgeW, 20, 4, COL_ACCENT); text(tool, 172 + badgeW / 2, 33, COL_BG, TC_DATUM);
     char target[80]; fitText(g_status.target, target, sizeof(target), 136); text(target, 172, 60, COL_TEXT);
     if (g_status.tasksTotal) {
         char tasks[24]; snprintf(tasks, sizeof(tasks), "Tasks %u / %u", g_status.tasksDone, g_status.tasksTotal);
@@ -225,7 +225,7 @@ static void drawDone(uint32_t t) {
     topBar("DONE"); int dy = hop(t, 1000, 7); bool air = dy < -1;
     Pose p; p.eyes = E_HAPPY; p.blush = true; p.dy = dy; p.legs = air ? L_TUCK : L_STAND; p.aL = p.aR = A_UP;
     GuyFrame f = drawGuy(28, 78, 3, p); spark(f, -3, -6, t, 0); spark(f, 39, -4, t, 1); spark(f, 42, 10, t, 0);
-    text("All done", 172, 42, COL_GREEN, TL_DATUM, 4);
+    text("All done", 172, 42, COL_SUCCESS, TL_DATUM, 4);
     char elapsed[20]; formatDuration(g_status.elapsedSec, elapsed, sizeof(elapsed));
     text("Time", 172, 88, COL_MUTED); text(elapsed, 308, 88, COL_TEXT, TR_DATUM);
     if (g_status.tasksTotal) { char tasks[24]; snprintf(tasks, sizeof(tasks), "%u / %u tasks", g_status.tasksDone, g_status.tasksTotal); text(tasks, 308, 110, COL_MUTED, TR_DATUM); }
@@ -236,7 +236,7 @@ static void drawError(uint32_t t) {
     topBar("STOPPED"); int shake = (t % 2200) < 450 ? ((t / 70) % 2 ? 3 : -3) : 0;
     Pose p; p.eyes = E_X; p.aL = p.aR = A_DOWN; p.by = 1;
     GuyFrame f = drawGuy(28 + shake, 78, 3, p); sweatDrop(f, 33, -3);
-    text("Stopped", 172, 38, COL_RED, TL_DATUM, 4);
+    text("Stopped", 172, 38, COL_DANGER, TL_DATUM, 4);
     char msg[96]; fitText(g_errorStatus.message[0] ? g_errorStatus.message : "Claude Code stopped", msg, sizeof(msg), 136);
     text(msg, 172, 82, COL_MUTED); buttonTabs("Dismiss", "Dismiss");
 }
@@ -279,7 +279,7 @@ static void drawUsageDetail() {
         g_spr.drawFastHLine(14, 87, 292, COL_TRACK);
         usageCard("7 DAYS", g_usage.sevenDay, 92);
     }
-    uint16_t stateCol = g_usage.stale ? COL_AMBER : COL_GREEN;
+    uint16_t stateCol = g_usage.stale ? COL_WARNING : COL_SUCCESS;
     g_spr.fillCircle(18, 162, 3, stateCol);
     text(g_usage.stale ? "STALE" : "LIVE", 26, 155, stateCol);
     char updated[32]; snprintf(updated, sizeof(updated), "updated %s", g_usage.timestamp[0] ? g_usage.timestamp : "--:--:--");
@@ -290,17 +290,17 @@ static void drawUsageDetail() {
 static void drawOffline(uint32_t t) {
     topBar("OFFLINE"); Pose p; p.eyes = E_CLOSED; p.aL = p.aR = A_DOWN; p.by = (t / 1500) % 2;
     GuyFrame f = drawGuy(28, 78, 3, p); zzz(f, 32, -6, t);
-    text("Proxy offline", 172, 44, COL_AMBER, TL_DATUM, 4); text("Keeping last usage", 172, 84, COL_MUTED);
+    text("Proxy offline", 172, 44, COL_WARNING, TL_DATUM, 4); text("Keeping last usage", 172, 84, COL_MUTED);
     if (g_usage.valid) { char pct[20]; snprintf(pct, sizeof(pct), "5h  %u%%", g_usage.fiveHour.utilization); text(pct, 172, 108, COL_TEXT); }
     buttonTabs("Usage", "Sleep");
 }
 
 static void drawSleep(uint32_t t) {
-    Pose p; p.eyes = E_CLOSED; p.aL = p.aR = A_DOWN; p.by = (t / 1500) % 2; p.col = 0x6A06;
+    Pose p; p.eyes = E_CLOSED; p.aL = p.aR = A_DOWN; p.by = (t / 1500) % 2; p.col = COL_SLEEP_BODY;
     GuyFrame f = drawGuy(28, 78, 3, p); zzz(f, 32, -6, t);
     char clockText[16] = "--:--"; time_t now = time(nullptr);
     if (now > 1000000000L) { struct tm local; localtime_r(&now, &local); strftime(clockText, sizeof(clockText), "%H:%M", &local); }
-    text(clockText, 172, 34, COL_MUTED, TL_DATUM, 7); text("Nothing running", 172, 108, 0x4A48); buttonTabs(nullptr, "Wake");
+    text(clockText, 172, 34, COL_MUTED, TL_DATUM, 7); text("Nothing running", 172, 108, COL_SLEEP_TEXT); buttonTabs(nullptr, "Wake");
 }
 
 static Screen pickScreen(uint32_t now) {
@@ -327,7 +327,7 @@ static void renderFrame(uint32_t now) {
         case SCR_OFFLINE: drawOffline(t); break; case SCR_SLEEP: drawSleep(t); break;
     }
     if (g_ack[0] && (int32_t)(g_ackUntil - now) > 0) {
-        int w = min(g_spr.textWidth(g_ack) + 28, 260); g_spr.fillRoundRect(160 - w / 2, 66, w, 34, 6, COL_ORANGE);
+        int w = min(g_spr.textWidth(g_ack) + 28, 260); g_spr.fillRoundRect(160 - w / 2, 66, w, 34, 6, COL_ACCENT);
         text(g_ack, 160, 75, COL_BG, TC_DATUM, 4);
     }
     g_spr.pushSprite(0, 0);
@@ -343,7 +343,7 @@ bool displayInit() {
 
 void displaySetBrightness(uint8_t pct) { g_userBrightness = min((int)pct, 100); if (g_screen != SCR_SLEEP) applyBrightness(g_userBrightness); }
 void displayShowStatus(const char* msg) { if (!g_ready) return; g_spr.fillSprite(COL_BG); text(msg, SCREEN_W / 2, SCREEN_H / 2, COL_MUTED, MC_DATUM, 4); g_spr.pushSprite(0, 0); }
-void displayShowError(const char* msg) { if (!g_ready) return; g_spr.fillSprite(COL_BG); text("! ERROR", 10, 40, COL_RED, TL_DATUM, 4); text(msg, 10, 84, COL_TEXT); g_spr.pushSprite(0, 0); }
+void displayShowError(const char* msg) { if (!g_ready) return; g_spr.fillSprite(COL_BG); text("! ERROR", 10, 40, COL_DANGER, TL_DATUM, 4); text(msg, 10, 84, COL_TEXT); g_spr.pushSprite(0, 0); }
 
 void displayUpdate(const UsageData& usage, const DashboardStatus& status,
                    const Settings& settings, bool statusReachable, bool proxyConfigured) {
