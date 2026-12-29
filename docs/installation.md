@@ -1,164 +1,89 @@
-# First-time installation
+# First setup on macOS
 
-This guide takes a new user from an empty checkout to a working
-LILYGO T-Display S3. The recommended path keeps Claude credentials on a separate
-Python Proxy host and uses the ESP32 only as a read-only display.
+[繁體中文](installation.zh-TW.md) · [Troubleshooting](troubleshooting.md)
 
-## 1. Prerequisites
+Use a LILYGO T-Display S3 (320 × 170), USB-C data cable, Mac, phone and trusted 2.4 GHz Wi-Fi. A Mac on 5 GHz works on the same LAN if clients can reach each other. Skip to step 3 for a flashed board or steps 4 and 6 for a running installation.
 
-- LILYGO T-Display S3 (ESP32-S3 N16R8, built-in ST7789 display).
-- USB-C data cable. Charge-only cables cannot flash the board.
-- VS Code with the PlatformIO extension, or PlatformIO CLI.
-- A WiFi network reachable by both the ESP32 and the Proxy host.
-- Claude Code signed in with a Claude subscription if usage data is required.
-- Python 3.10+ for the Proxy and its tests. The Proxy itself uses only the Python
-  standard library.
+## 1. Prepare the Mac
 
-For a remote device, also prepare a private HTTPS reverse proxy or a host-level
-Tailscale Funnel. The ESP32 does not run a Tailscale client.
+Extract the Codex source archive. Check for both `platformio.ini` and `proxy/codex_proxy.py`. In Terminal type `cd ` with a trailing space, drag the project folder in and press Return. Sign in to Codex with ChatGPT on this Mac and run a short task. Check `python3 --version` for 3.9 or newer. [Install Python if needed](https://www.python.org/downloads/macos/). Connect the board and run these commands in order.
 
-## 2. Get the source and build once
-
-Replace `<repository-url>` with the URL of the public repository:
-
-```bash
-git clone <repository-url>
-cd ESP32-claude-usage-display-v3
-pio run
+```sh
+python3 -m venv "$HOME/.venvs/esp32-codex"
+"$HOME/.venvs/esp32-codex/bin/python" -m pip install platformio
+"$HOME/.venvs/esp32-codex/bin/pio" device list
 ```
 
-The first build downloads the ESP32 toolchain and libraries declared in
-`platformio.ini`.
+## 2. Flash the board
 
-## 3. Find the upload port and flash
+Repeat the last command with the board disconnected and connected. Replace the example port below with the new port. Check the board model and close any serial monitor. Uploading replaces existing firmware.
 
-Keep the board connected and list ports before uploading:
-
-```bash
-pio device list
-pio run -t upload --upload-port <detected-port>
-pio device monitor -b 115200
+```sh
+PIO="$HOME/.venvs/esp32-codex/bin/pio"
+"$PIO" run && "$PIO" run -t upload --upload-port /dev/cu.usbmodem101
 ```
 
-On macOS the port often looks like `/dev/cu.usbmodemXXXX`, but the suffix can
-change after reconnecting or entering bootloader mode. Always use the current
-value from `pio device list`; do not copy a port from another machine or an old
-terminal command.
+The first build downloads dependencies. Wait for the upload to report `SUCCESS`. Leave the board powered.
 
-If PlatformIO says that the port does not exist, reconnect the USB cable, close
-serial monitors, check that the board appears in `pio device list`, and rerun the
-upload with the new port. See [Troubleshooting](troubleshooting.md#upload-port-is-missing-or-busy).
+## 3. Start the proxy
 
-## 4. Open the device portal
+In the project folder run `lsof -nP -iTCP:8788 -sTCP:LISTEN`. If your Codex proxy is already running, skip to step 4. If the port is free, paste the entire block. Check the Wi-Fi device with `networksetup -listallhardwareports` and replace `en0` in both steps 3 and 4 if needed.
 
-After the first boot, the board creates:
-
-| Item | Default |
-| --- | --- |
-| WiFi AP | `ESP32-Claude-Dashboard` |
-| AP password | `dashboard1` |
-| Portal | `http://192.168.4.1` |
-
-1. Join the AP from a phone or computer.
-2. Open `http://192.168.4.1`.
-3. Add at least one station WiFi network.
-4. Change the AP password before using the device in a shared location.
-5. Save and restart when the portal asks for it.
-
-The AP remains available after the ESP32 joins station WiFi. The portal is
-intentionally restricted to requests arriving through the device AP; opening its
-LAN address returns HTTP 403.
-
-## 5. Start the Proxy
-
-The Proxy should run on a host that stays online, such as a Mac, Linux server,
-Raspberry Pi, or NAS. For systemd, API details, and credential
-recovery, see [Proxy operations](../proxy/README.md).
-
-For a quick local test on macOS/Linux:
-
-```bash
-cd proxy
-export CREDENTIALS_FILE=/path/to/.credentials.json
-export AUTH_TOKEN="$(openssl rand -hex 32)"
-python3 claude_usage_proxy.py
+```sh
+start_codex_display() {
+  local dir="$HOME/Library/Application Support/ESP32Codex"
+  local host="$(ipconfig getifaddr en0)"
+  [ -n "$host" ] || { echo "Check Wi-Fi IP"; return 1; }
+  mkdir -p -m 700 "$dir" || return 1
+  if [ ! -e "$dir/token" ]; then
+    (umask 077 && openssl rand -hex 24 > "$dir/token") || return 1
+  fi
+  local key="$(cat "$dir/token")"
+  printf 'Proxy URL  http://%s:8788/usage\nPairing key  %s\n' "$host" "$key"
+  DASHBOARD_TOKEN="$key" HOST="$host" PORT=8788 python3 proxy/codex_proxy.py
+}
+start_codex_display
 ```
 
-The credential must be the **Claude subscription OAuth object** used by Claude
-Code's `/usage` command, containing `accessToken`, `refreshToken`, and `expiresAt`.
-Do not substitute a `claude setup-token`; that inference-scoped token normally
-gets HTTP 403 from the usage endpoint.
+Keep the printed URL and key private. Allow incoming LAN connections for Python if prompted. Leave this window open. Control+C stops the server. After a reboot repeat this step in the project folder to reuse the key.
 
-## 6. Verify the Proxy before touching the device
+## 4. Verify the proxy
 
-From the Proxy host, or another allowed client:
+In another Terminal window run the following. It assumes the key file and port from step 3.
 
-```bash
-curl -sS http://<proxy-host>:8787/health
-curl -sS -H "Authorization: Bearer <AUTH_TOKEN>" \
-  http://<proxy-host>:8787/usage
-curl -sS -H "Authorization: Bearer <AUTH_TOKEN>" \
-  http://<proxy-host>:8787/status
+```sh
+python3 - <<'PY'
+import json, pathlib, subprocess, urllib.request
+host = subprocess.check_output(["ipconfig", "getifaddr", "en0"], text=True).strip()
+key = (pathlib.Path.home() / "Library/Application Support/ESP32Codex/token").read_text().strip()
+for path in ("usage", "status"):
+    req = urllib.request.Request(f"http://{host}:8788/{path}", headers={"Authorization": "Bearer " + key})
+    with urllib.request.urlopen(req, timeout=12) as response:
+        print(path, response.status, json.load(response))
+PY
 ```
 
-Expected `/usage` fields include `valid`, `fiveHour`, `sevenDay`, and
-`fetchedAt`. Expected `/status` fields include `state`, `model`, `contextTokens`,
-`metricsAvailable`, and `metricsAgeSec`.
+Expect `usage 200`, `'valid': True`, `'stale': False` and at least one available window. Expect `status 200`. Idle is normal between tasks. Resolve errors before continuing.
 
-If `valid` is false or `stale` is true, fix the Proxy credential/upstream issue
-first. The ESP32 cannot make an invalid upstream response correct.
+## 5. Set up Wi-Fi on your phone
 
-## 7. Configure the ESP32 connection
+Leave the Mac on the LAN. Join `ESP32-Codex-Dashboard` on your phone with the initial password `dashboard1`. Stay connected even without internet. Open [http://192.168.4.1](http://192.168.4.1) while on that hotspot. The portal is in Traditional Chinese.
 
-In the device portal, use the complete usage endpoint, including `/usage`:
+Under 連接 Wi-Fi enter your home or office 2.4 GHz network name and password. Expand **Codex Proxy 與熱點設定**.
 
-```text
-http://192.168.1.10:8787/usage
-https://<node>.<tailnet>.ts.net/usage
-```
+| Field | Value |
+|---|---|
+| 代理網址 | Full printed URL including the Mac IP and `/usage`, e.g. `http://192.168.1.20:8788/usage` |
+| 配對金鑰 | Printed key without a Bearer prefix. Leave blank to keep an existing key. Never enter OpenAI credentials |
+| 用量更新間隔（秒） | 60 seconds recommended, range 5–3600 |
+| 設定熱點密碼 | Choose a new 8–32 character alphanumeric hotspot password |
 
-Set **Proxy Bearer Token** to the same value as the Proxy's `AUTH_TOKEN`. Leave
-**Claude Cookie Header** empty when using Proxy mode, then save and restart.
+Tap 儲存設定 to save, then 重新啟動 to restart if shown. Your phone can return to normal Wi-Fi. Use the new hotspot password for later changes.
 
-The firmware derives the sibling `/status` endpoint automatically. There is no
-need to flash the ESP32 again after changing Proxy Python code or documentation.
+## 6. Verify the display
 
-## 8. Add live Claude Code status (optional)
+Wait one interval. Tap the upper button and compare **used** percentages on the LCD with `utilization` in step 4. An unavailable window does not mean zero. Tap again and run a Codex task. Look for Working or Done.
 
-Usage percentages and live activity are separate data paths. Usage can work while
-Thinking/Model/Tokens remain blank if the hooks or status-line wrapper are absent.
-Follow [Claude Code hooks](claude-code-hooks.md) to configure:
+Check requests from the **board IP** in the proxy terminal. Expect HTTP 200 for `/status` roughly every second and `/usage` at the selected interval. Requests from the Mac alone only verify the proxy. If the Mac IP changes, restart the proxy and update the board URL.
 
-```bash
-export CLAUDE_DASH_URL=http://<proxy-host>:8787
-export CLAUDE_DASH_TOKEN=<AUTH_TOKEN>
-```
-
-Then configure the hook in `~/.claude/settings.json` and wrap the existing
-status-line command. The hook sends lifecycle/tool state; the wrapper sends the
-latest structured model/context metrics. Both are fail-open and must not block
-Claude Code.
-
-## 9. First successful result
-
-The expected sequence is:
-
-1. `/health` reports the running Proxy.
-2. Authenticated `/usage` reports a recent `fetchedAt`.
-3. Authenticated `/status` changes after a Claude Code prompt or tool event.
-4. The ESP32 shows usage after its refresh interval, and Thinking/Working during
-   an active Claude Code session.
-
-The first HTTPS request can briefly show a Proxy error while the ESP32 waits for
-NTP time synchronization. Allow roughly 15–30 seconds after boot.
-
-## Updating later
-
-- Firmware change: rebuild and flash with the current port.
-- Proxy or hook change: restart/reload only the Proxy or Claude Code process as
-  appropriate; a firmware reflash is not required.
-- macOS LaunchAgent Proxy: use `launchctl kickstart -k
-  "gui/$(id -u)/com.tingfang.claude-usage-proxy"`, then check `/health` and logs.
-- If OAuth refresh returns HTTP 429, use the browser-login recovery described in
-  [Proxy token renewal](../proxy/README.md#token-renewal--recovery); do not restart
-  repeatedly.
+[Controls and screens](device-reference.md)

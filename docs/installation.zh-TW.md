@@ -1,147 +1,97 @@
-# 第一次安裝指南
+# 第一次設定 Codex 顯示器（macOS）
 
-本文件帶新使用者從空白專案到 LILYGO T-Display S3 正常顯示。推薦架構會把
-Claude 憑證留在另一台 Python Proxy 主機，ESP32 只作為唯讀顯示器。
+[首頁](../README.zh-TW.md) · [English](installation.md) · [故障排除](troubleshooting.zh-TW.md)
 
-## 1. 事前準備
+準備 Mac、手機、LILYGO T-Display S3（320 × 170）、可傳輸資料的 USB-C 線，以及允許裝置互相連線的 2.4 GHz Wi-Fi。Mac 可使用同區網的 5 GHz。避免使用會隔離裝置的訪客網路。
 
-- LILYGO T-Display S3（ESP32-S3 N16R8、內建 ST7789 顯示器）。
-- USB-C 資料線；只有充電功能的線材無法燒錄。
-- VS Code + PlatformIO extension，或 PlatformIO CLI。
-- ESP32 與 Proxy 主機都能連線的 WiFi。
-- 若需要使用量，需先在 Claude Code 登入 Claude 訂閱帳號。
-- Python 3.10+（Proxy 與測試使用；Proxy 本身只依賴 Python 標準函式庫）。
+**已燒錄可跳到第 3 步。** 已配對且代理仍在執行，直接做第 4、6 步。燒錄會取代原韌體，請先確認板型。
 
-需要跨網路使用時，另外準備私有 HTTPS reverse proxy，或使用主機層級的
-Tailscale Funnel。ESP32 不會執行 Tailscale client。
+## 1. 準備 Mac 和專案
 
-## 2. 取得專案並先建置
+1. 取得 Codex 版專案資料夾，若為 ZIP 請先解壓縮。確認資料夾內有 `platformio.ini` 和 `proxy/codex_proxy.py`。若只有 Claude 代理，請換用 Codex 版本。
+2. 開啟「終端機」，輸入 `cd `（含空格），將專案資料夾拖進視窗，按 Return。
+3. 在這台 Mac 用 ChatGPT 帳號登入 Codex，執行一個簡短任務。執行 `python3 --version` 確認版本為 3.9 以上。缺少時請先[安裝 Python](https://www.python.org/downloads/macos/)。
+4. 插上板子，逐行執行下列指令。工具會裝在獨立環境中。
 
-把 `<repository-url>` 換成公開專案 URL：
-
-```bash
-git clone <repository-url>
-cd ESP32-claude-usage-display-v3
-pio run
+```sh
+python3 -m venv "$HOME/.venvs/esp32-codex"
+"$HOME/.venvs/esp32-codex/bin/python" -m pip install platformio
+"$HOME/.venvs/esp32-codex/bin/pio" device list
 ```
 
-第一次建置會自動下載 `platformio.ini` 宣告的 ESP32 toolchain 與函式庫。
+## 2. 找到板子並燒錄
 
-## 3. 找到序列埠並燒錄
+拔插板子前後各執行一次上方最後一行，找出新增的 `/dev/cu.usbmodem…`。關閉序列監控，**把下方範例埠換成你的實際埠**。
 
-保持開發板連線，先列出目前序列埠：
-
-```bash
-pio device list
-pio run -t upload --upload-port <detected-port>
-pio device monitor -b 115200
+```sh
+PIO="$HOME/.venvs/esp32-codex/bin/pio"
+"$PIO" run && "$PIO" run -t upload --upload-port /dev/cu.usbmodem101
 ```
 
-macOS 常見格式是 `/dev/cu.usbmodemXXXX`，但重新插拔或進入 bootloader 後尾碼
-可能改變。請永遠使用 `pio device list` 當下列出的值，不要沿用其他電腦或舊指令
-中的 port。
+第一次建置會下載套件。等燒錄也顯示 `SUCCESS`，板子會自動重啟。請保持供電，此時畫面尚無用量是正常的。
 
-如果 PlatformIO 顯示 port 不存在，重新插拔 USB、關閉 serial monitor，再執行
-`pio device list`，用新的 port 重試。請參考[疑難排解](troubleshooting.zh-TW.md#燒錄序列埠不存在或被占用)。
+## 3. 在 Mac 啟動代理
 
-## 4. 開啟裝置 Portal
+在專案目錄執行 `lsof -nP -iTCP:8788 -sTCP:LISTEN`。若是自己的 Codex Proxy 正在執行，跳到第 4 步。若無輸出，貼上下方整段。範例假設 Wi-Fi 是 `en0`。用 `networksetup -listallhardwareports` 查看 Wi-Fi 下的 Device，必要時一起替換第 3、4 步的 `en0`。
 
-第一次開機後，開發板會建立：
-
-| 項目 | 預設值 |
-| --- | --- |
-| WiFi AP | `ESP32-Claude-Dashboard` |
-| AP 密碼 | `dashboard1` |
-| Portal | `http://192.168.4.1` |
-
-1. 用手機或電腦連線到 AP。
-2. 開啟 `http://192.168.4.1`。
-3. 至少加入一組 station WiFi。
-4. 在共用環境使用前先修改 AP 密碼。
-5. 儲存；若 Portal 要求，請重新啟動裝置。
-
-ESP32 連上 station WiFi 後 AP 仍會保留。Portal 刻意只允許從裝置 AP 進入，
-使用 LAN 位址會得到 HTTP 403。
-
-## 5. 啟動 Proxy
-
-Proxy 應執行在能長時間運作的主機，例如 Mac、Linux server、Raspberry Pi 或 NAS。
-systemd、API 與憑證恢復方式請看[Proxy 維運](../proxy/README.md)。
-
-在 macOS/Linux 做快速本機測試：
-
-```bash
-cd proxy
-export CREDENTIALS_FILE=/path/to/.credentials.json
-export AUTH_TOKEN="$(openssl rand -hex 32)"
-python3 claude_usage_proxy.py
+```sh
+start_codex_display() {
+  local dir="$HOME/Library/Application Support/ESP32Codex"
+  local host="$(ipconfig getifaddr en0)"
+  [ -n "$host" ] || { echo "Check Wi-Fi IP"; return 1; }
+  mkdir -p -m 700 "$dir" || return 1
+  if [ ! -e "$dir/token" ]; then
+    (umask 077 && openssl rand -hex 24 > "$dir/token") || return 1
+  fi
+  local key="$(cat "$dir/token")"
+  printf 'Proxy URL  http://%s:8788/usage\nPairing key  %s\n' "$host" "$key"
+  DASHBOARD_TOKEN="$key" HOST="$host" PORT=8788 python3 proxy/codex_proxy.py
+}
+start_codex_display
 ```
 
-憑證必須是 Claude Code `/usage` 使用的**Claude 訂閱 OAuth 物件**，包含
-`accessToken`、`refreshToken` 與 `expiresAt`。不要換成 `claude setup-token`；
-那是 inference-scoped token，通常會讓使用量端點回傳 HTTP 403。
+記下 **Proxy URL** 和 **Pairing key**。請勿分享終端機截圖。若 macOS 詢問，允許 Python 接收區網連線。保持視窗開啟，按 Control+C 會停止代理。重開機後回到專案目錄重跑這段即可，金鑰會沿用。若出現錯誤，先看[故障排除](troubleshooting.zh-TW.md)。
 
-## 6. 先驗證 Proxy
+## 4. 先驗證 Mac 端
 
-```bash
-curl -sS http://<proxy-host>:8787/health
-curl -sS -H "Authorization: Bearer <AUTH_TOKEN>" \
-  http://<proxy-host>:8787/usage
-curl -sS -H "Authorization: Bearer <AUTH_TOKEN>" \
-  http://<proxy-host>:8787/status
+另開終端機視窗貼上整段，任何目錄都能執行。若已用其他方法啟動代理，請先確認使用相同的金鑰檔和連接埠。
+
+```sh
+python3 - <<'PY'
+import json, pathlib, subprocess, urllib.request
+host = subprocess.check_output(["ipconfig", "getifaddr", "en0"], text=True).strip()
+key = (pathlib.Path.home() / "Library/Application Support/ESP32Codex/token").read_text().strip()
+for path in ("usage", "status"):
+    req = urllib.request.Request(f"http://{host}:8788/{path}", headers={"Authorization": "Bearer " + key})
+    with urllib.request.urlopen(req, timeout=12) as response:
+        print(path, response.status, json.load(response))
+PY
 ```
 
-`/usage` 應包含 `valid`、`fiveHour`、`sevenDay` 與 `fetchedAt`；`/status` 應包含
-`state`、`model`、`contextTokens`、`metricsAvailable` 與 `metricsAgeSec`。
+確認 `usage 200`、`'valid': True`、`'stale': False`，且至少有一個可用的額度視窗。`status 200` 表示狀態端點可讀，沒執行任務時可為 `idle`。若失敗，先排除代理問題再配網。
 
-如果 `valid` 是 false 或 `stale` 是 true，先修好 Proxy 憑證或 upstream；ESP32
-無法把 upstream 的無效回應修正成有效資料。
+## 5. 用手機配網
 
-## 7. 設定 ESP32 連線
+**Mac 保持連接原本的網路。** 以下三組密碼用途不同。
 
-在裝置 Portal 輸入完整的 usage endpoint，包含 `/usage`：
+1. 手機加入 `ESP32-Codex-Dashboard`，初始密碼為 `dashboard1`。若提示沒有網際網路，選擇保持連線。
+2. 瀏覽器開啟 [http://192.168.4.1](http://192.168.4.1)。只有連上板子熱點時才能開啟。
+3. 在「連接 Wi-Fi」填入**家中或辦公室**的 2.4 GHz 網路名稱和密碼。請勿填入板子的熱點名稱。
+4. 展開「Codex Proxy 與熱點設定」，依表格填寫。
 
-```text
-http://192.168.1.10:8787/usage
-https://<node>.<tailnet>.ts.net/usage
-```
+| 欄位 | 填入內容 |
+|---|---|
+| 代理網址 | 第 3 步的完整網址，例如 `http://192.168.1.20:8788/usage`。請使用 Mac 的實際 IP，保留 `/usage` |
+| 配對金鑰 | 第 3 步的 Pairing key，不加 `Bearer`。已配對且金鑰未變可留空。請勿貼上 OpenAI 憑證 |
+| 用量更新間隔（秒） | 建議 `60`，可填 5 到 3600 |
+| 設定熱點密碼 | 換成自己記得的 8 到 32 個英數字元，下次連熱點要用新密碼 |
 
-**Proxy Bearer Token** 填入 Proxy 的 `AUTH_TOKEN`。使用 Proxy 模式時，
-**Claude Cookie Header** 留空，儲存並重新啟動。
+5. 按「儲存設定」。若出現「重新啟動」，按下並確認。手機會暫時斷線，之後可回到平常的 Wi-Fi。
 
-韌體會自動推導同層的 `/status` URL。修改 Proxy Python 程式或文件後，不需要重新
-燒錄 ESP32。
+## 6. 確認板子真的收到資料
 
-## 8. 加入 Claude Code 即時狀態（可選）
+- 等一個更新週期，短按上鍵切到用量頁。比對 LCD 和第 4 步 `fiveHour`、`sevenDay` 的 `utilization`。這是已用百分比，沒有提供的視窗不能當成 0%。
+- 短按上鍵回主畫面，在 Mac 執行 Codex 任務，觀察 Working 或 Done。短任務可能略過 Thinking。
+- 代理視窗應出現來自**板子 IP** 的 `GET /status` 和 `GET /usage` 並回傳 200。前者約每秒一次，後者依設定間隔。第 4 步由 Mac 發出的請求只能驗證代理。
 
-使用量與即時活動是兩條不同資料路徑。即使使用量正常，如果沒有 hooks 或
-status-line wrapper，Thinking/Model/Tokens 仍可能是空白。請依照
-[Claude Code hooks](claude-code-hooks.zh-TW.md)設定：
-
-```bash
-export CLAUDE_DASH_URL=http://<proxy-host>:8787
-export CLAUDE_DASH_TOKEN=<AUTH_TOKEN>
-```
-
-接著在 `~/.claude/settings.json` 加入 hook，並包住原本的 status-line command。
-Hook 傳送生命週期/工具狀態，wrapper 傳送最新的模型/context metrics；兩者都會
-fail-open，不應阻塞 Claude Code。
-
-## 9. 成功時應看到什麼
-
-1. `/health` 顯示 Proxy 正在執行。
-2. 需要認證的 `/usage` 有最近的 `fetchedAt`。
-3. Claude Code prompt 或工具事件後，`/status` 會改變。
-4. ESP32 在 refresh interval 後顯示使用量，Claude Code 工作中顯示 Thinking/Working。
-
-第一次 HTTPS 請求可能因 ESP32 尚在等待 NTP 同步而短暫顯示 Proxy error，開機後
-約等待 15–30 秒即可。
-
-## 之後更新
-
-- 韌體變更：重新建置，並使用當下的 port 燒錄。
-- Proxy 或 hook 變更：只需重新載入 Proxy 或 Claude Code；不需要重燒韌體。
-- macOS LaunchAgent Proxy：執行 `launchctl kickstart -k
-  "gui/$(id -u)/com.tingfang.claude-usage-proxy"`，再檢查 `/health` 與 log。
-- OAuth refresh 回傳 HTTP 429 時，依照[Proxy token 恢復](../proxy/README.md#token-renewal--recovery)
-  使用瀏覽器登入恢復；不要反覆重啟。
+日後若 Mac 的 IP 改變，請重啟代理，回第 5 步更新網址。[按鍵與畫面說明](device-reference.zh-TW.md)
