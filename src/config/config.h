@@ -31,7 +31,7 @@
 #define COL_BLUE    0x5D9C  // #5ab0e6  ring gauge fill
 #define COL_TRACK   0x2187  // #26303a  ring background track
 
-#define AP_SSID_DEFAULT  "ESP32-Claude-Dashboard"
+#define AP_SSID_DEFAULT  "ESP32-Codex-Dashboard"
 #define AP_PASS_DEFAULT  "dashboard1"
 
 #define CLAUDE_ORG_URL   "https://claude.ai/api/organizations"

@@ -118,7 +118,7 @@ static void topBar(const char* suffix = nullptr) {
     g_spr.fillRect(0, 0, SCREEN_W, 18, 0x2104);
     char title[64];
     const DashboardStatus& header = g_screen == SCR_ERROR ? g_errorStatus : g_status;
-    char fallback[16] = "CLAUDE";
+    char fallback[16] = "CODEX";
     if (!header.project[0]) {
         time_t now = time(nullptr);
         if (now > 1000000000L) {
@@ -237,7 +237,7 @@ static void drawError(uint32_t t) {
     Pose p; p.eyes = E_X; p.aL = p.aR = A_DOWN; p.by = 1;
     GuyFrame f = drawGuy(28 + shake, 78, 3, p); sweatDrop(f, 33, -3);
     text("Stopped", 172, 38, COL_RED, TL_DATUM, 4);
-    char msg[96]; fitText(g_errorStatus.message[0] ? g_errorStatus.message : "Claude Code stopped", msg, sizeof(msg), 136);
+    char msg[96]; fitText(g_errorStatus.message[0] ? g_errorStatus.message : "Codex stopped", msg, sizeof(msg), 136);
     text(msg, 172, 82, COL_MUTED); buttonTabs("Dismiss", "Dismiss");
 }
 
@@ -274,10 +274,10 @@ static void usageCard(const char* label, const UsageBlock& block, int y) {
 
 static void drawUsageDetail() {
     topBar("USAGE");
-    usageCard("5 HOURS", g_usage.fiveHour, 26);
+    usageCard("CODEX 5H", g_usage.fiveHour, 26);
     if (g_settings.show7dPct) {
         g_spr.drawFastHLine(14, 87, 292, COL_TRACK);
-        usageCard("7 DAYS", g_usage.sevenDay, 92);
+        usageCard("CODEX 7D", g_usage.sevenDay, 92);
     }
     uint16_t stateCol = g_usage.stale ? COL_AMBER : COL_GREEN;
     g_spr.fillCircle(18, 162, 3, stateCol);
