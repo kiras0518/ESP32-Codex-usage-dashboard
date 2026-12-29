@@ -51,7 +51,10 @@ static void networkTask(void*) {
                 lastStatusFetch = now;
                 DashboardStatus status = {};
                 if (apiFetchProxyStatus(status, settings.proxyUrl, settings.proxyToken))
+                {
+                    Serial.printf("[Status] state=%d context=%u%%\n", status.state, status.contextPct);
                     publishStatus(status);
+                }
             }
 
             bool forced = g_forceRefresh;
@@ -68,7 +71,11 @@ static void networkTask(void*) {
                     ok = apiFetch(usage, settings.sessionKey, settings.orgId, sizeof(settings.orgId));
                     if (!hadOrg && settings.orgId[0]) settingsSave(settings);
                 }
-                if (ok) publishUsage(usage);
+                if (ok) {
+                    Serial.printf("[Usage] 5h=%u 7d=%u stale=%d\n", usage.fiveHour.utilization,
+                                  usage.sevenDay.utilization, usage.stale);
+                    publishUsage(usage);
+                }
                 else {
                     xSemaphoreTake(g_netMutex, portMAX_DELAY);
                     if (g_net.usage.valid) {

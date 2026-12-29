@@ -28,108 +28,71 @@ struct SettingsPostBody {
 };
 
 static const char HTML_PAGE[] PROGMEM = R"rawhtml(<!DOCTYPE html>
-<html lang="en">
+<html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Claude Dashboard</title>
+<title>Codex Dashboard</title>
 <style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:sans-serif;background:#1c1917;color:#e7e5e4;padding:16px;min-height:100vh}
-h1{color:#d97757;font-size:1.3rem;margin-bottom:16px;letter-spacing:.03em}
-h2{font-size:.78rem;text-transform:uppercase;letter-spacing:.12em;color:#a8a29e;margin-bottom:10px}
-.card{background:#292524;border:1px solid #44403c;border-radius:10px;padding:16px;margin-bottom:14px}
-label.toggle{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:.9rem;cursor:pointer}
-label.toggle input{width:16px;height:16px;accent-color:#d97757;cursor:pointer}
-.field{margin:10px 0}
-.field>span{display:block;font-size:.8rem;color:#a8a29e;margin-bottom:4px}
-.field .hint{font-size:.72rem;color:#78716c;margin-top:3px}
-input[type=text],input[type=password],input[type=number]{
-  width:100%;background:#1c1917;color:#e7e5e4;border:1px solid #57534e;
-  border-radius:6px;padding:7px 10px;font-size:.9rem}
-input:focus{outline:none;border-color:#d97757}
-.readonly{opacity:.45;pointer-events:none}
-.btn-row{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
-button{border:none;border-radius:6px;padding:8px 18px;cursor:pointer;font-size:.88rem;font-weight:600;transition:background .15s}
-.btn-save{background:#d97757;color:#fff}.btn-save:hover{background:#c2603a}
-.btn-reset{background:#44403c;color:#d6d3d1}.btn-reset:hover{background:#57534e}
-.btn-refresh{background:#1a3d2b;color:#86efac}.btn-refresh:hover{background:#166534}
-.btn-restart{display:none;background:#78350f;color:#fde68a}.btn-restart:hover{background:#92400e}
-#status{font-size:.8rem;margin-top:8px;min-height:1.2em;transition:color .2s}
-#oled-wrap{text-align:center;padding:8px 0}
-canvas{border:2px solid #44403c;border-radius:6px;display:block;margin:0 auto;image-rendering:pixelated;max-width:100%;height:auto}
-.meta{font-size:.75rem;color:#78716c;margin-top:6px;text-align:center}
-</style>
-</head>
+*{box-sizing:border-box}
+body{margin:auto;max-width:940px;padding:24px 16px 48px;background:#0a1016;color:#edf4ff;font:15px/1.55 system-ui,sans-serif;color-scheme:dark}
+header,.row,.toggle,footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{margin-bottom:22px;justify-content:flex-start}
+b{font:700 22px monospace;background:#8df2da;color:#09251e;padding:11px;border-radius:14px}
+h1,h2,p{margin:0}h1{font-size:23px;letter-spacing:-.6px}h2{font-size:17px}
+small,p,#ts{color:#a7b8c9;font-size:13px}
+main{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+section{border:1px solid #263543;background:#121c26;border-radius:19px;padding:19px;margin-bottom:16px;min-width:0}
+summary{cursor:pointer;color:#95e8d6;padding:12px 0}
+.field,label{display:block;margin-top:14px;font-size:14px}
+input,button{font:inherit;border:1px solid #384958;border-radius:10px;padding:11px 12px;min-height:44px}
+input{width:100%;margin-top:6px;background:#0a121b;font-size:16px}
+:focus-visible{outline:2px solid #8df2da;outline-offset:2px}
+input[type=checkbox]{width:22px;height:22px;min-height:0;margin:0;accent-color:#8df2da}
+.toggle{flex-direction:row-reverse;min-height:40px;margin-top:5px}
+button{cursor:pointer;background:#203040;color:#e9f3ff}
+button:disabled{opacity:.5}
+#save{background:#8df2da;color:#082b24;font-weight:700;flex:1}
+#restartButton{display:none;background:#ffd18b;color:#251908}
+#status{margin:10px 0}
+canvas{display:block;width:100%;border:5px solid #020609;border-radius:12px;margin:15px 0}
+#reset{color:#ffaba5;background:none;border:0}
+#ts{margin-top:8px}
+@media(max-width:720px){main{display:flex;flex-direction:column;gap:0}article{width:100%}section{padding:16px}body{padding:18px 12px}}
+</style></head>
 <body>
-<h1>Claude Usage Dashboard</h1>
-
-<div class="card">
-  <h2>Live Preview</h2>
-  <div id="oled-wrap">
-    <canvas id="oled" width="640" height="340"></canvas>
-    <div class="meta" id="ts">No data yet</div>
-  </div>
-</div>
-
-<div class="card">
-  <h2>Display Settings</h2>
-  <label class="toggle"><input type="checkbox" id="showUsagePct"> Primary % (5h or 7d)</label>
-  <label class="toggle"><input type="checkbox" id="showProgressBar"> Progress Bar</label>
-  <label class="toggle"><input type="checkbox" id="show7dPct"> 7-day %</label>
-  <label class="toggle"><input type="checkbox" id="showResetTime"> Reset Time</label>
-</div>
-
-<div class="card">
-  <h2>Connection Settings</h2>
-
-  <div class="field">
-    <span>WiFi Networks (up to 4)</span>
-    <div class="hint">The device connects to whichever configured network is in range — add home, office, etc. It auto-switches when you move.</div>
-  </div>
-  <div id="wifiList"></div>
-
-  <div class="field">
-    <span>Usage Proxy URL (recommended)</span>
-    <input type="text" id="proxyUrl" placeholder="http://192.168.x.x:8787/usage or https://node.tailnet.ts.net/usage">
-    <div class="hint">If set, the device polls your local/Tailscale proxy instead of claude.ai — no cookie needed. See proxy/README.md.</div>
-  </div>
-
-  <div class="field">
-    <span>Proxy Bearer Token</span>
-    <input type="password" id="proxyToken" placeholder="Leave blank to keep current / none">
-  </div>
-
-  <div class="field">
-    <span>Claude Cookie Header (legacy mode)</span>
-    <input type="password" id="sessionKey" placeholder="Paste full Cookie header value">
-    <div class="hint">Chrome DevTools → Network → any claude.ai request → Request Headers → <b>Cookie</b> → copy full value</div>
-  </div>
-
-  <div class="field">
-    <span>Org ID (auto-discovered)</span>
-    <input type="text" id="orgIdDisplay" class="readonly" readonly>
-  </div>
-
-  <div class="field">
-    <span>Refresh Interval (ms)</span>
-    <input type="number" id="refreshMs" min="5000" step="1000">
-  </div>
-
-  <div class="field">
-    <span>AP Password (min 8 chars)</span>
-    <input type="password" id="apPassword" placeholder="Leave blank to keep current">
-  </div>
-
-  <div class="btn-row">
-    <button class="btn-save" onclick="saveSettings()">Save Settings</button>
-    <button class="btn-refresh" onclick="refreshNow()">Refresh Data</button>
-    <button class="btn-restart" id="restartButton" onclick="restartDevice()">Restart Device</button>
-    <button class="btn-reset" onclick="resetSettings()">Reset Defaults</button>
-  </div>
-  <div id="status"></div>
-</div>
-
+<header><b aria-hidden="true">&gt;_</b><div><h1>Codex Dashboard</h1><small>ESP32-Codex-Dashboard</small></div></header>
+<main>
+<article>
+<section>
+<h2>連接 Wi-Fi</h2>
+<p>選用與電腦同一區網的 2.4 GHz 網路。儲存後請重新啟動裝置。</p>
+<div id="wifiList"></div>
+<details><summary>其他網路（最多 4 組）</summary><div id="extras"></div></details>
+<details><summary>Codex Proxy 與熱點設定</summary>
+<label>代理網址<input id="proxyUrl" type="url" placeholder="http://192.168.x.x:8788/usage"></label>
+<label>配對金鑰<input id="proxyToken" type="password" placeholder="留空保留原金鑰"></label>
+<p>請勿輸入 OpenAI 登入憑證。</p>
+<label>用量更新間隔（秒）<input type="number" id="refreshMs" min="5" step="1"></label>
+<label>設定熱點密碼<input type="password" id="apPassword" placeholder="至少 8 個字元，留空不變"></label>
+</details>
+</section>
+<section><h2>螢幕顯示</h2>
+<label class="toggle"><input type="checkbox" id="showUsagePct">主要用量百分比</label>
+<label class="toggle"><input type="checkbox" id="showProgressBar">進度條</label>
+<label class="toggle"><input type="checkbox" id="show7dPct">7 天用量</label>
+<label class="toggle"><input type="checkbox" id="showResetTime">額度重置時間</label>
+<footer><button id="save" disabled onclick="saveSettings()">儲存設定</button>
+<button id="restartButton" onclick="restartDevice()">重新啟動</button></footer>
+<div role="status" id="status"></div>
+</section>
+</article>
+<article>
+<section><div class="row"><h2>螢幕預覽</h2><button onclick="refreshNow()">更新用量</button></div>
+<canvas id="oled" width="640" height="340"></canvas>
+<div id="ts">等待裝置回應…</div></section>
+<details><summary>裝置管理</summary><button id="reset" onclick="resetSettings()">清除設定並恢復預設值</button></details>
+</article></main>
 <script>
 const S = 2, W = 320, H = 170;
 let cfg = {}, live = {};
@@ -155,36 +118,36 @@ async function loadSettings() {
     document.getElementById('showResetTime').checked  = !!cfg.showResetTime;
     const wifi = cfg.wifi || [];
     const list = document.getElementById('wifiList');
-    list.innerHTML = '';
+    const extras = document.getElementById('extras');
+    list.innerHTML = extras.innerHTML = '';
     for (let i = 0; i < 4; i++) {
-      list.insertAdjacentHTML('beforeend',
+      (i ? extras : list).insertAdjacentHTML('beforeend',
         '<div class="field"><span>WiFi ' + (i+1) + '</span>' +
-        '<input type="text" id="wifiSsid' + i + '" placeholder="Network name (blank = unused)">' +
-        '<input type="password" id="wifiPass' + i + '" placeholder="Password (blank = keep current)" style="margin-top:6px">' +
+        '<input type="text" id="wifiSsid' + i + '" placeholder="網路名稱 SSID">' +
+        '<input type="password" id="wifiPass' + i + '" placeholder="Wi-Fi 密碼，留空不變" style="margin-top:6px">' +
         '</div>');
       document.getElementById('wifiSsid' + i).value = (wifi[i] && wifi[i].ssid) || '';
     }
     document.getElementById('proxyUrl').value    = cfg.proxyUrl   || '';
     document.getElementById('proxyToken').value  = '';
-    document.getElementById('refreshMs').value   = cfg.refreshMs  || 30000;
+    document.getElementById('refreshMs').value   = (cfg.refreshMs || 60000) / 1000;
     document.getElementById('apPassword').value  = '';
-    document.getElementById('sessionKey').value  = '';
-    document.getElementById('orgIdDisplay').value = cfg.orgId || '(not yet discovered)';
-  } catch(e) { setStatus('Failed to load settings', false); }
+    document.getElementById('save').disabled = false;
+  } catch(e) { setStatus('設定讀取失敗，請重新整理', false); }
 }
 
 async function loadStatus() {
   try {
     const r = await fetch('/api/status');
     live = await r.json();
-    const fh = (live.fiveHour || {});
+    const fh = live.fiveHour || {}, sd = live.sevenDay || {};
     let label = live.valid
-      ? (fh.available ? '5h: ' + (fh.utilization||0) + '%' : '') +
-        ' — ' + (live.timestamp || '')
-      : 'Waiting for data…';
+      ? (fh.available ? '5 小時 ' + (fh.utilization||0) + '%' : '') +
+        (sd.available ? ' · 7 天 ' + sd.utilization + '%' : '') + (live.stale ? ' · 上次資料' : '')
+      : '等待用量資料，請確認 Wi-Fi 與代理連線。';
     document.getElementById('ts').textContent = label.trim();
     drawPreview();
-  } catch(e) {}
+  } catch(e) { document.getElementById('ts').textContent = '裝置連線中斷'; }
 }
 
 async function saveSettings() {
@@ -194,7 +157,7 @@ async function saveSettings() {
     show7dPct:       document.getElementById('show7dPct').checked,
     showResetTime:   document.getElementById('showResetTime').checked,
     proxyUrl:        document.getElementById('proxyUrl').value.trim(),
-    refreshMs:       parseInt(document.getElementById('refreshMs').value) || 30000,
+    refreshMs:       1000 * Number(document.getElementById('refreshMs').value) || 60000,
   };
   body.wifi = [];
   for (let i = 0; i < 4; i++) {
@@ -203,10 +166,8 @@ async function saveSettings() {
     if (pw) slot.password = pw;
     body.wifi.push(slot);
   }
-  const sk = document.getElementById('sessionKey').value.trim();
   const ap = document.getElementById('apPassword').value;
   const pt = document.getElementById('proxyToken').value.trim();
-  if (sk) body.sessionKey   = sk;
   if (ap) body.apPassword   = ap;
   if (pt) body.proxyToken   = pt;
 
@@ -221,25 +182,25 @@ async function saveSettings() {
       cfg = Object.assign(cfg, body);
       setRestartRequired(!!result.restartRequired);
       setStatus(result.restartRequired
-        ? 'Saved. Restart required for WiFi or AP changes.'
-        : 'Saved and applied.');
+        ? '已儲存，請重新啟動以套用網路設定。'
+        : '已套用設定');
       drawPreview();
-    } else setStatus('Save failed', false);
-  } catch(e) { setStatus('Save failed', false); }
+    } else setStatus('儲存失敗，請檢查輸入內容', false);
+  } catch(e) { setStatus('儲存失敗，請檢查輸入內容', false); }
 }
 
 async function resetSettings() {
-  if (!confirm('Reset all settings to defaults?')) return;
+  if (!confirm('確定清除所有 Wi-Fi、配對金鑰與顯示設定？')) return;
   try {
     const r = await fetch('/api/reset', { method: 'POST' });
     if (r.ok) {
       const result = await r.json();
       setRestartRequired(!!result.restartRequired);
-      setStatus('Defaults restored. Restart required.');
+      setStatus('已清除，請重新啟動。');
       await loadSettings();
     }
-    else setStatus('Reset failed', false);
-  } catch(e) { setStatus('Reset failed', false); }
+    else setStatus('清除失敗', false);
+  } catch(e) { setStatus('清除失敗', false); }
 }
 
 async function refreshNow() {
@@ -250,12 +211,12 @@ async function refreshNow() {
 }
 
 async function restartDevice() {
-  if (!confirm('Restart the device now? The AP connection will disconnect briefly.')) return;
+  if (!confirm('確定重新啟動？熱點會暫時中斷。')) return;
   try {
     const r = await fetch('/api/restart', { method: 'POST' });
-    if (r.ok) setStatus('Restarting device…');
-    else setStatus('Restart failed', false);
-  } catch(e) { setStatus('Device is restarting…'); }
+    if (r.ok) setStatus('正在重新啟動…');
+    else setStatus('重新啟動失敗', false);
+  } catch(e) { setStatus('請重新連接設定熱點'); }
 }
 
 function drawPreview() {
@@ -298,7 +259,7 @@ function drawPreview() {
     else {ctx.beginPath();ctx.moveTo(58*S,82*S);ctx.lineTo(70*S,82*S);ctx.moveTo(96*S,82*S);ctx.lineTo(108*S,82*S);ctx.stroke();}
     if(mood==='sleep')label('Z z',120,55,MUTED,13,true);
   };
-  const title = (suffix) => {ctx.fillStyle='#292524';ctx.fillRect(0,0,W*S,18*S);label((d.project||'CLAUDE')+'   '+suffix,6,13,MUTED,10,true);if((d.activeCount||0)>1)label('+'+(d.activeCount-1),275,13,ORANGE,10,true);};
+  const title = (suffix) => {ctx.fillStyle='#292524';ctx.fillRect(0,0,W*S,18*S);label((d.project||'CODEX')+'   '+suffix,6,13,MUTED,10,true);if((d.activeCount||0)>1)label('+'+(d.activeCount-1),275,13,ORANGE,10,true);};
   const elapsed = () => {const s=d.elapsedSec||0;return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
   const tokens = value => {if(value<1000)return String(value);if(value<1000000)return value%1000===0?(value/1000)+'k':(value/1000).toFixed(1)+'k';return (value/1000000).toFixed(1)+'m';};
 
@@ -331,7 +292,7 @@ function drawPreview() {
   if(screen==='thinking'){const stale=(d.metricsAgeSec||0)>300;label('Thinking...',172,47,TEXT,20,true);label('Elapsed',172,78,MUTED,11);label(elapsed(),264,78,TEXT,11);label('Tokens',172,104,MUTED,11);label(d.metricsAvailable?(stale?'~':'')+tokens(d.contextTokens||0):'--',264,104,stale?MUTED:TEXT,11);label('Model',172,130,MUTED,11);label((d.model||'--').slice(0,14),230,130,d.model?TEXT:MUTED,10);}
   if(screen==='working'){label(d.tool||'Tool',172,48,ORANGE,15,true);label((d.target||'').slice(0,20),172,76,TEXT,10);if(d.tasksTotal)label('Tasks '+d.tasksDone+' / '+d.tasksTotal,172,105,MUTED,11);label(elapsed(),264,140,MUTED,10);}
   if(screen==='done'){label('All done',172,61,GREEN,21,true);label('Time  '+elapsed(),172,98,MUTED,11);}
-  if(screen==='error'){label('Stopped',172,58,'#f87171',20,true);label((d.message||'Claude Code stopped').slice(0,20),172,93,MUTED,10);}
+  if(screen==='error'){label('Stopped',172,58,'#f87171',20,true);label((d.message||'Codex stopped').slice(0,20),172,93,MUTED,10);}
   if(screen==='offline'){label('Proxy offline',172,62,'#fbbf24',18,true);label('Keeping last usage',172,96,MUTED,10);}
 }
 

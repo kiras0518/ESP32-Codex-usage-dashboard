@@ -35,7 +35,7 @@
 #define COL_SLEEP_BODY   0x8396  // #8073B6
 #define COL_SLEEP_TEXT   0x94D8  // #909BC5
 
-#define AP_SSID_DEFAULT  "ESP32-Claude-Dashboard"
+#define AP_SSID_DEFAULT  "ESP32-Codex-Dashboard"
 #define AP_PASS_DEFAULT  "dashboard1"
 
 #define CLAUDE_ORG_URL   "https://claude.ai/api/organizations"
