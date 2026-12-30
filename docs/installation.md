@@ -6,7 +6,7 @@ Use a LILYGO T-Display S3 (320 × 170), USB-C data cable, Mac, phone and trusted
 
 ## 1. Prepare the Mac
 
-Download the project with `git clone https://github.com/kiras0518/ESP32-Codex-usage-dashboard.git`, then open its folder with `cd ESP32-Codex-usage-dashboard`. Run a short Codex task on this Mac so the proxy has a session to read. Check `python3 --version` for 3.10 or newer. [Install Python if needed](https://www.python.org/downloads/macos/). Connect the board and run these commands in order.
+Download the project with `git clone https://github.com/kiras0518/ESP32-Codex-usage-dashboard.git`, then open its folder with `cd ESP32-Codex-usage-dashboard`. Run a short Codex task on this Mac so the proxy has a session to read. Check `python3 --version`: 3.10 or newer is recommended, and the 3.9 bundled with Apple's developer tools also works. If Python is missing or older, [install it](https://www.python.org/downloads/macos/), then open a new Terminal window and return to the project folder. Connect the board and run these commands in order.
 
 ```sh
 python3 -m venv "$HOME/.venvs/esp32-codex"
@@ -23,11 +23,21 @@ PIO="$HOME/.venvs/esp32-codex/bin/pio"
 "$PIO" run && "$PIO" run -t upload --upload-port /dev/cu.usbmodem101
 ```
 
-The first build downloads dependencies. Wait for the upload to report `SUCCESS`. Leave the board powered.
+The first build downloads dependencies. Wait for the upload to report `SUCCESS`. Leave the board powered. If the upload fails, [enter download mode manually](troubleshooting.md#enter-download-mode-manually) and try again.
 
 ## 3. Start the proxy
 
-In the project folder run `lsof -nP -iTCP:8787 -sTCP:LISTEN`. If your Codex proxy is already running, skip to step 4. If the port is free, paste the entire block. Check the Wi-Fi device with `networksetup -listallhardwareports` and replace `en0` in both steps 3 and 4 if needed.
+In the project folder run `lsof -nP -iTCP:8787 -sTCP:LISTEN` to see whether the port is in use. If it prints nothing, paste the entire block below.
+
+If it prints a line, note the number under `PID` and run `ps -o args= -p 12345` with that number in place of 12345. The file name at the end tells you what to do:
+
+| Program shown | Next step |
+|---|---|
+| `codex_usage_proxy.py` | The Codex proxy is already running. Skip to step 4 |
+| `claude_usage_proxy.py` | This is the old Claude proxy. [Stop it](troubleshooting.md#stop-the-old-claude-proxy), then paste the block below |
+| Anything else | Leave it running and switch ports as described under Address already in use in [Troubleshooting](troubleshooting.md) |
+
+Check the Wi-Fi device with `networksetup -listallhardwareports` and replace `en0` in both steps 3 and 4 if needed.
 
 ```sh
 start_codex_display() {
@@ -67,7 +77,9 @@ Expect `usage 200` with `'available': True` for at least one window, and `status
 
 ## 5. Set up Wi-Fi on your phone
 
-Leave the Mac on the LAN. Join `ESP32-Codex-Dashboard` on your phone with the initial password `dashboard1`. Stay connected even without internet. Open [http://192.168.4.1](http://192.168.4.1) while on that hotspot. The portal is in Traditional Chinese.
+Leave the Mac on the LAN. **Send the Proxy URL and Pairing key from step 3 to your phone first**, because the phone may have no internet access on the board's hotspot. On an iPhone, copy them with Universal Clipboard and paste them into Notes, or AirDrop a text file. On Android, transfer a text file over USB. The key is 48 characters long and hidden as you enter it, so paste it instead of typing.
+
+Join `ESP32-Codex-Dashboard` on your phone with the initial password `dashboard1`. Stay connected even without internet. Open [http://192.168.4.1](http://192.168.4.1) while on that hotspot. The portal is in Traditional Chinese.
 
 Under 連接 Wi-Fi enter your home or office 2.4 GHz network name and password. Then fill in **Codex Proxy 與熱點設定**, which opens by itself until a proxy URL is saved.
 
@@ -78,7 +90,7 @@ Under 連接 Wi-Fi enter your home or office 2.4 GHz network name and password. 
 | 用量更新間隔（秒） | Default 30, range 5–3600 |
 | 設定熱點密碼 | Choose a new 8–32 character alphanumeric hotspot password |
 
-Tap 儲存設定 to save, then 重新啟動 to restart if shown. Switch your phone back to normal Wi-Fi. The board pauses its network search for up to a minute after someone uses the settings page. Use the new hotspot password for later changes.
+Tap 儲存設定 to save, then 重新啟動 to restart if shown. Switch your phone back to normal Wi-Fi. The board pauses its network search for up to a minute after someone uses the settings page. Use the new hotspot password for later changes. Once the board receives data, delete the copy of the key from your phone.
 
 ## 6. Verify the display
 

@@ -10,7 +10,7 @@
 
 1. 開啟「終端機」，執行 `git clone https://github.com/kiras0518/ESP32-Codex-usage-dashboard.git` 下載專案。
 2. 執行 `cd ESP32-Codex-usage-dashboard` 進入專案資料夾。
-3. 在這台 Mac 用 Codex 執行一個簡短任務，讓代理有紀錄可讀。執行 `python3 --version` 確認版本為 3.10 以上。缺少時請先[安裝 Python](https://www.python.org/downloads/macos/)。
+3. 在這台 Mac 用 Codex 執行一個簡短任務，讓代理有紀錄可讀。執行 `python3 --version` 查看版本，建議 3.10 以上，Apple 開發工具附的 3.9 也能使用。缺少或版本更舊時，請先[安裝 Python](https://www.python.org/downloads/macos/)，再開新的終端機視窗並回到專案資料夾。
 4. 插上板子，逐行執行下列指令。工具會裝在獨立環境中。
 
 ```sh
@@ -28,11 +28,21 @@ PIO="$HOME/.venvs/esp32-codex/bin/pio"
 "$PIO" run && "$PIO" run -t upload --upload-port /dev/cu.usbmodem101
 ```
 
-第一次建置會下載套件。等燒錄也顯示 `SUCCESS`，板子會自動重啟。請保持供電，此時畫面尚無用量是正常的。
+第一次建置會下載套件。等燒錄也顯示 `SUCCESS`，板子會自動重啟。請保持供電，此時畫面尚無用量是正常的。若上傳失敗，請[手動進入燒錄模式](troubleshooting.zh-TW.md#手動進入燒錄模式)再試一次。
 
 ## 3. 在 Mac 啟動代理
 
-在專案目錄執行 `lsof -nP -iTCP:8787 -sTCP:LISTEN`。若是自己的 Codex Proxy 正在執行，跳到第 4 步。若無輸出，貼上下方整段。範例假設 Wi-Fi 是 `en0`。用 `networksetup -listallhardwareports` 查看 Wi-Fi 下的 Device，必要時一起替換第 3、4 步的 `en0`。
+在專案目錄執行 `lsof -nP -iTCP:8787 -sTCP:LISTEN`，檢查連接埠是否已被使用。沒有輸出就直接貼上下方整段。
+
+若有輸出，記下 `PID` 欄的數字，執行 `ps -o args= -p 12345`（把 12345 換成該數字），再依結尾的檔名處理：
+
+| 顯示的程式 | 下一步 |
+|---|---|
+| `codex_usage_proxy.py` | Codex 代理已在執行，跳到第 4 步 |
+| `claude_usage_proxy.py` | 這是舊的 Claude 代理，先[停掉它](troubleshooting.zh-TW.md#停掉舊的-claude-代理)，再貼上下方整段 |
+| 其他程式 | 不要停掉它，依[故障排除](troubleshooting.zh-TW.md)的 Address already in use 改用其他埠 |
+
+範例假設 Wi-Fi 是 `en0`。用 `networksetup -listallhardwareports` 查看 Wi-Fi 下的 Device，必要時一起替換第 3、4 步的 `en0`。
 
 ```sh
 start_codex_display() {
@@ -74,10 +84,11 @@ PY
 
 **Mac 保持連接原本的網路。** 以下三組密碼用途不同。
 
-1. 手機加入 `ESP32-Codex-Dashboard`，初始密碼為 `dashboard1`。若提示沒有網際網路，選擇保持連線。
-2. 瀏覽器開啟 [http://192.168.4.1](http://192.168.4.1)。只有連上板子熱點時才能開啟。
-3. 在「連接 Wi-Fi」填入**家中或辦公室**的 2.4 GHz 網路名稱和密碼。請勿填入板子的熱點名稱。
-4. 依表格填寫「Codex Proxy 與熱點設定」。尚未儲存過代理網址時，這一區會自動展開。
+1. **先把第 3 步的 Proxy URL 和 Pairing key 傳到手機。** 連上板子熱點後，手機可能無法上網。iPhone 可用共用剪貼簿複製後貼到備忘錄，或用 AirDrop 傳文字檔。Android 可用 USB 傳文字檔。金鑰有 48 個字元，而且輸入時會被遮住，請用貼上，不要手打。
+2. 手機加入 `ESP32-Codex-Dashboard`，初始密碼為 `dashboard1`。若提示沒有網際網路，選擇保持連線。
+3. 瀏覽器開啟 [http://192.168.4.1](http://192.168.4.1)。只有連上板子熱點時才能開啟。
+4. 在「連接 Wi-Fi」填入**家中或辦公室**的 2.4 GHz 網路名稱和密碼。請勿填入板子的熱點名稱。
+5. 依表格填寫「Codex Proxy 與熱點設定」。尚未儲存過代理網址時，這一區會自動展開。
 
 | 欄位 | 填入內容 |
 |---|---|
@@ -86,7 +97,8 @@ PY
 | 用量更新間隔（秒） | 預設 `30`，可填 5 到 3600 |
 | 設定熱點密碼 | 換成自己記得的 8 到 32 個英數字元，下次連熱點要用新密碼 |
 
-5. 按「儲存設定」。若出現「重新啟動」，按下並確認。手機會暫時斷線，請切回平常的 Wi-Fi。有人使用設定頁後，板子最多會暫停搜尋網路一分鐘。
+6. 按「儲存設定」。若出現「重新啟動」，按下並確認。手機會暫時斷線，請切回平常的 Wi-Fi。有人使用設定頁後，板子最多會暫停搜尋網路一分鐘。
+7. 確認板子能收到資料後，刪除手機上的金鑰副本。
 
 ## 6. 確認板子真的收到資料
 
