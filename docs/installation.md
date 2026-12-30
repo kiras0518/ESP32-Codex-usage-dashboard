@@ -1,50 +1,91 @@
-# Install the ESP32 Codex dashboard
+# First setup on macOS
 
-Use a LILYGO T-Display S3, USB-C data cable, PlatformIO, Python 3.10+ and a shared private network. Run these commands on your Codex host.
+[繁體中文](installation.zh-TW.md) · [Troubleshooting](troubleshooting.md)
 
-```bash
-git clone https://github.com/kiras0518/ESP32-Codex-usage-dashboard.git
-cd ESP32-Codex-usage-dashboard
-pio run
+Use a LILYGO T-Display S3 (320 × 170), USB-C data cable, Mac, phone and trusted 2.4 GHz Wi-Fi. A Mac on 5 GHz works on the same LAN if clients can reach each other. Skip to step 3 for a flashed board or steps 4 and 6 for a running installation.
+
+## 1. Prepare the Mac
+
+Download the project with `git clone https://github.com/kiras0518/ESP32-Codex-usage-dashboard.git`, then open its folder with `cd ESP32-Codex-usage-dashboard`. Run a short Codex task on this Mac so the proxy has a session to read. Check `python3 --version` for 3.10 or newer. [Install Python if needed](https://www.python.org/downloads/macos/). Connect the board and run these commands in order.
+
+```sh
+python3 -m venv "$HOME/.venvs/esp32-codex"
+"$HOME/.venvs/esp32-codex/bin/python" -m pip install platformio
+"$HOME/.venvs/esp32-codex/bin/pio" device list
 ```
 
-The first build downloads the ESP32 toolchain and libraries declared in
-`platformio.ini`.
+## 2. Flash the board
 
-## Find the upload port and flash
+Repeat the last command with the board disconnected and connected. Replace the example port below with the new port. Check the board model and close any serial monitor. Uploading replaces existing firmware.
 
-Keep the board connected and list ports before uploading:
-
-```bash
-pio device list
-pio run -t upload --upload-port <detected-port>
-pio device monitor -b 115200
+```sh
+PIO="$HOME/.venvs/esp32-codex/bin/pio"
+"$PIO" run && "$PIO" run -t upload --upload-port /dev/cu.usbmodem101
 ```
 
-On macOS the port often looks like `/dev/cu.usbmodemXXXX`, but the suffix can
-change after reconnecting or entering bootloader mode. Always use the current
-value from `pio device list`; do not copy a port from another machine or an old
-terminal command.
+The first build downloads dependencies. Wait for the upload to report `SUCCESS`. Leave the board powered.
 
-If PlatformIO says that the port does not exist, reconnect the USB cable, close
-serial monitors, check that the board appears in `pio device list`, and rerun the
-upload with the new port. See [Troubleshooting](troubleshooting.md).
+## 3. Start the proxy
 
-## Start the proxy
+In the project folder run `lsof -nP -iTCP:8787 -sTCP:LISTEN`. If your Codex proxy is already running, skip to step 4. If the port is free, paste the entire block. Check the Wi-Fi device with `networksetup -listallhardwareports` and replace `en0` in both steps 3 and 4 if needed.
 
-Run a Codex task first. Replace the example IP with the computer’s LAN address. Copy the generated token to the board and reuse it on subsequent starts.
-
-```bash
-export HOST=192.168.1.10
-export AUTH_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
-printf '%s\n' "$AUTH_TOKEN"
-python3 proxy/codex_usage_proxy.py
+```sh
+start_codex_display() {
+  local dir="$HOME/Library/Application Support/ESP32Codex"
+  local host="$(ipconfig getifaddr en0)"
+  [ -n "$host" ] || { echo "Check Wi-Fi IP"; return 1; }
+  mkdir -p -m 700 "$dir" || return 1
+  if [ ! -e "$dir/token" ]; then
+    (umask 077 && openssl rand -hex 24 > "$dir/token") || return 1
+  fi
+  local key="$(cat "$dir/token")"
+  printf 'Proxy URL  http://%s:8787/usage\nPairing key  %s\n' "$host" "$key"
+  AUTH_TOKEN="$key" HOST="$host" PORT=8787 python3 proxy/codex_usage_proxy.py
+}
+start_codex_display
 ```
 
-## Configure the board
+Keep the printed URL and key private. Allow incoming LAN connections for Python if prompted. Leave this window open. Control+C stops the server. After a reboot repeat this step in the project folder to reuse the key.
 
-1. Join `ESP32-Codex-Dashboard` with initial password `dashboard1`. Open `http://192.168.4.1` and change the AP password.
-2. Set the LAN Wi-Fi, `http://192.168.1.10:8787/usage` (replace the IP) and proxy token. Save and restart if prompted.
-3. Run a Codex task to see Thinking and Working. Tap the top button for both windows. Holding it rescans files without asking Codex to write new events.
+## 4. Verify the proxy
 
-[Troubleshooting](troubleshooting.md) · [Security](security.md)
+In another Terminal window run the following. It assumes the key file and port from step 3.
+
+```sh
+python3 - <<'PY'
+import json, pathlib, subprocess, urllib.request
+host = subprocess.check_output(["ipconfig", "getifaddr", "en0"], text=True).strip()
+key = (pathlib.Path.home() / "Library/Application Support/ESP32Codex/token").read_text().strip()
+for path in ("usage", "status"):
+    req = urllib.request.Request(f"http://{host}:8787/{path}", headers={"Authorization": "Bearer " + key})
+    with urllib.request.urlopen(req, timeout=12) as response:
+        print(path, response.status, json.load(response))
+PY
+```
+
+Expect `usage 200` with `'available': True` for at least one window, and `status 200`. If both windows are unavailable, run a Codex task and try again. `'stale': True` means Codex has recorded nothing for five minutes. Idle is normal between tasks. Resolve errors before continuing.
+
+## 5. Set up Wi-Fi on your phone
+
+Leave the Mac on the LAN. Join `ESP32-Codex-Dashboard` on your phone with the initial password `dashboard1`. Stay connected even without internet. Open [http://192.168.4.1](http://192.168.4.1) while on that hotspot. The portal is in Traditional Chinese.
+
+Under 連接 Wi-Fi enter your home or office 2.4 GHz network name and password. Then fill in **Codex Proxy 與熱點設定**, which opens by itself until a proxy URL is saved.
+
+| Field | Value |
+|---|---|
+| 代理網址 | Full printed URL including the Mac IP and `/usage`, e.g. `http://192.168.1.20:8787/usage` |
+| 配對金鑰 | Printed key without a Bearer prefix. Leave blank to keep an existing key. Never enter OpenAI credentials |
+| 用量更新間隔（秒） | Default 30, range 5–3600 |
+| 設定熱點密碼 | Choose a new 8–32 character alphanumeric hotspot password |
+
+Tap 儲存設定 to save, then 重新啟動 to restart if shown. Switch your phone back to normal Wi-Fi: the board does not search for networks while a device is on its hotspot. Use the new hotspot password for later changes.
+
+## 6. Verify the display
+
+Wait one interval. Tap the upper button and compare **used** percentages on the LCD with `utilization` in step 4. An unavailable window does not mean zero. Tap again and run a Codex task. Look for Working or Done.
+
+If the screen shows Offline, the board cannot reach the proxy: see [Troubleshooting](troubleshooting.md). If the Mac IP changes, restart the proxy and update the board URL.
+
+On Linux, use the [sample user service](../proxy/README.md) instead of step 3.
+
+[Controls and screens](device-reference.md) · [Security](security.md)

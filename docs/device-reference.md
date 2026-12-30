@@ -29,18 +29,19 @@ Thinking/Working activity brings the display back to the main view.
 
 The portal is served at `http://192.168.4.1` and accepts requests only through the
 device AP. Secret values are write-only and are not returned by `GET /api/settings`.
+The page is in Traditional Chinese.
 
 | Setting | Default / limits | Purpose |
 | --- | --- | --- |
-| WiFi Networks | Up to four slots | Station networks; strongest configured network is selected |
-| Usage Proxy URL | Empty | Full `/usage` endpoint |
-| Proxy Bearer Token | Empty | Proxy `AUTH_TOKEN`; never echoed by the portal |
-| Refresh Interval | 30,000 ms; 5,000–3,600,000 ms | Device usage polling interval |
-| AP Password | `dashboard1`; minimum 8 characters | Password for the device AP |
-| Primary % | Enabled | Show 5-hour or fallback 7-day percentage |
-| Progress Bar | Enabled | Show usage bars |
-| 7-day % | Enabled | Show the 7-day row on the detail screen |
-| Reset Time | Enabled | Show reset countdowns |
+| 連接 Wi-Fi (Wi-Fi networks) | Up to four slots | Station networks; strongest configured network is selected |
+| 代理網址 (proxy URL) | Empty | Full `/usage` endpoint |
+| 配對金鑰 (proxy token) | Empty | Proxy `AUTH_TOKEN`; never echoed by the portal |
+| 用量更新間隔 (refresh interval) | 30 s; 5–3,600 s | Device usage polling interval |
+| 設定熱點密碼 (hotspot password) | `dashboard1`; minimum 8 characters | Password for the device AP |
+| 主要用量百分比 (primary %) | Enabled | Show 5-hour or fallback 7-day percentage |
+| 進度條 (progress bar) | Enabled | Show usage bars |
+| 7 天用量 (7-day %) | Enabled | Show the 7-day row on the detail screen |
+| 額度重置時間 (reset time) | Enabled | Show reset countdowns |
 
 ## Portal API
 
@@ -52,6 +53,7 @@ All routes below require an AP-origin request:
 | `GET` | `/api/settings` | Current non-secret settings |
 | `POST` | `/api/settings` | Validate and save settings |
 | `GET` | `/api/status` | Current usage, dashboard state, and screen |
+| `GET` | `/api/mascot?name=` | Mascot frame for the page preview |
 | `POST` | `/api/refresh` | Request an immediate device fetch |
 | `POST` | `/api/reset` | Restore firmware defaults |
 | `POST` | `/api/restart` | Restart after a short delay |

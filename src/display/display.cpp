@@ -273,10 +273,10 @@ static void usageCard(const char* label, const UsageBlock& block, int y) {
 
 static void drawUsageDetail() {
     topBar("USAGE");
-    usageCard("5 HOURS", g_usage.fiveHour, 26);
+    usageCard("CODEX 5H", g_usage.fiveHour, 26);
     if (g_settings.show7dPct) {
         g_spr.drawFastHLine(14, 87, 292, COL_TRACK);
-        usageCard("7 DAYS", g_usage.sevenDay, 92);
+        usageCard("CODEX 7D", g_usage.sevenDay, 92);
     }
     uint16_t stateCol = g_usage.stale ? COL_WARNING : COL_SUCCESS;
     g_spr.fillCircle(18, 162, 3, stateCol);

@@ -670,10 +670,10 @@ function usageCard(label,pct,available,y,s,tag,resetAt,countdown){
 }
 function drawUsage(s){
   topBar('USAGE',s);
-  usageCard('5 HOURS',s.u5,s.has5,lp('row1Y'),s,'five',s.reset5At,s.reset5Cd);
+  usageCard('CODEX 5H',s.u5,s.has5,lp('row1Y'),s,'five',s.reset5At,s.reset5Cd);
   if(s.show7){
     fillRect(lp('dividerX'),lp('dividerY'),lp('dividerW'),1,C.COL_TRACK,'divider');
-    usageCard('7 DAYS',s.u7,s.has7,lp('row2Y'),s,'seven',s.reset7At,s.reset7Cd);
+    usageCard('CODEX 7D',s.u7,s.has7,lp('row2Y'),s,'seven',s.reset7At,s.reset7Cd);
   }
   const stateColor=s.stale?C.COL_WARNING:C.COL_SUCCESS;
   fillCircle(lp('footerDotX'),162,3,stateColor,'stateDot');

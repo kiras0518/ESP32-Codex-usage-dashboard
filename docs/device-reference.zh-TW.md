@@ -31,15 +31,15 @@ Portal 位於 `http://192.168.4.1`，只接受從裝置 AP 進入的請求。秘
 
 | 設定 | 預設/限制 | 用途 |
 | --- | --- | --- |
-| WiFi Networks | 最多四組 | Station 網路；選擇訊號最強的已設定網路 |
-| Usage Proxy URL | 空白 | 完整 `/usage` endpoint |
-| Proxy Bearer Token | 空白 | Proxy `AUTH_TOKEN`；不回傳 |
-| Refresh Interval | 30,000 ms；5,000–3,600,000 ms | 裝置使用量輪詢間隔 |
-| AP Password | `dashboard1`；至少 8 字元 | 裝置 AP 密碼 |
-| Primary % | 啟用 | 顯示 5 小時，無資料時 fallback 到 7 天 |
-| Progress Bar | 啟用 | 顯示使用量進度條 |
-| 7-day % | 啟用 | 詳細頁顯示 7 天列 |
-| Reset Time | 啟用 | 顯示重設倒數 |
+| 連接 Wi-Fi | 最多四組 | Station 網路；選擇訊號最強的已設定網路 |
+| 代理網址 | 空白 | 完整 `/usage` endpoint |
+| 配對金鑰 | 空白 | Proxy `AUTH_TOKEN`；不回傳 |
+| 用量更新間隔 | 30 秒；5–3,600 秒 | 裝置使用量輪詢間隔 |
+| 設定熱點密碼 | `dashboard1`；至少 8 字元 | 裝置 AP 密碼 |
+| 主要用量百分比 | 啟用 | 顯示 5 小時，無資料時 fallback 到 7 天 |
+| 進度條 | 啟用 | 顯示使用量進度條 |
+| 7 天用量 | 啟用 | 詳細頁顯示 7 天列 |
+| 額度重置時間 | 啟用 | 顯示重設倒數 |
 
 ## Portal API
 
@@ -51,6 +51,7 @@ Portal 位於 `http://192.168.4.1`，只接受從裝置 AP 進入的請求。秘
 | `GET` | `/api/settings` | 目前非秘密設定 |
 | `POST` | `/api/settings` | 驗證並儲存設定 |
 | `GET` | `/api/status` | 目前使用量、dashboard 狀態與畫面 |
+| `GET` | `/api/mascot?name=` | 設定頁預覽用的角色圖格 |
 | `POST` | `/api/refresh` | 要求裝置立即取得資料 |
 | `POST` | `/api/reset` | 還原韌體預設值 |
 | `POST` | `/api/restart` | 短暫延遲後重新啟動 |

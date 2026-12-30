@@ -39,6 +39,27 @@ class DisplaySettingsWiringTests(unittest.TestCase):
         ):
             self.assertIn(condition, source)
 
+    def test_previews_use_the_lcd_card_titles(self):
+        lcd = (ROOT / "src/display/display.cpp").read_text()
+        web = (ROOT / "src/web/web_server.cpp").read_text()
+        layout = (ROOT / "docs/layout-preview.html").read_text()
+
+        for title in ("CODEX 5H", "CODEX 7D"):
+            self.assertIn(f'usageCard("{title}"', lcd)
+            self.assertIn(f"card('{title}'", web)
+            self.assertIn(f"usageCard('{title}'", layout)
+
+    def test_first_setup_opens_the_required_proxy_fields(self):
+        web = (ROOT / "src/web/web_server.cpp").read_text()
+        proxy = (ROOT / "proxy/codex_usage_proxy.py").read_text()
+
+        self.assertIn('<details id="proxySetup">', web)
+        self.assertIn(
+            "if (!cfg.proxyUrl) document.getElementById('proxySetup').open = true;", web
+        )
+        self.assertIn('os.getenv("PORT", "8787")', proxy)
+        self.assertIn("http://192.168.x.x:8787/usage", web)
+
     def test_saved_settings_trigger_immediate_display_update(self):
         main = (ROOT / "src/main.cpp").read_text()
         web = (ROOT / "src/web/web_server.cpp").read_text()

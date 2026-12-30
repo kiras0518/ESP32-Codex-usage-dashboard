@@ -8,9 +8,26 @@
 static WiFiMulti g_multi;
 static bool g_hasStation = false;
 
+static void onWifiEvent(WiFiEvent_t event) {
+    switch (event) {
+        case ARDUINO_EVENT_WIFI_AP_STACONNECTED: Serial.println("[WiFi] client joined"); break;
+        case ARDUINO_EVENT_WIFI_AP_STAIPASSIGNED: Serial.println("[WiFi] DHCP assigned"); break;
+        case ARDUINO_EVENT_WIFI_AP_STADISCONNECTED: Serial.println("[WiFi] client left"); break;
+        case ARDUINO_EVENT_WIFI_AP_STOP: Serial.println("[WiFi] AP stopped"); break;
+        default: break;
+    }
+}
+
 bool wifiStart() {
     const Settings s = settingsGet();
     bool hasSta = wifiHasAnySsid(s);
+    static bool listening = false;  // setup() calls this again if the AP fails
+    if (!listening) {
+        WiFi.onEvent(onWifiEvent);
+        listening = true;
+    }
+    Serial.printf("[WiFi] default password=%d, STA enabled=%d\n",
+                  strcmp(s.apPassword, AP_PASS_DEFAULT) == 0, hasSta);
 
     g_hasStation = false;
     if (!WiFi.mode(hasSta ? WIFI_AP_STA : WIFI_AP) ||
@@ -39,8 +56,9 @@ bool wifiStart() {
 // re-scans (blocking ~2-6 s) at most every 5 s while disconnected, so a moved
 // device automatically switches to whichever saved network is now in range.
 void wifiMaintain() {
-    // WiFiMulti scans even with no saved networks. Keep setup on one channel.
-    if (!g_hasStation || WiFi.status() == WL_CONNECTED) return;
+    // WiFiMulti scans every channel, even with no saved networks. Keep the radio
+    // on the setup AP while a client is configuring it.
+    if (!g_hasStation || WiFi.status() == WL_CONNECTED || WiFi.softAPgetStationNum()) return;
     static uint32_t last = 0;
     uint32_t now = millis();
     if (last && now - last < 5000) return;
