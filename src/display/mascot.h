@@ -1,58 +1,23 @@
 #pragma once
-// The little Claude Code character, drawn from rectangles on a 36x20 grid
-// (each grid pixel becomes s x s screen pixels).
+// The mascot: animation frames embedded from assets/mascot/frames.bin, plus
+// small effects drawn from rectangles on a grid of s x s screen pixels.
 #include "ui.h"
+#include "mascot_frames.h"
+
+// Draws the frame of `id` at time t (ms, loops) with its cell's top-left corner
+// at (ox, oy). `dim` fades it towards the background.
+void drawMascot(MascotAnimId id, uint32_t t, int ox, int oy, bool dim = false);
+uint32_t mascotAnimMs(MascotAnimId id);
+// One still frame (8-byte header + pixels, see scripts/build_mascot.py) for the
+// settings page. False if no animation has that name.
+bool mascotStill(const char* name, const uint8_t** data, size_t* len);
 
 struct R8 {
   int8_t x, y, w, h;
 };
 
-inline void gr(const GuyFrame& f, int x, int y, int w, int h, uint16_t c, bool fixed = false) {
-  spr.fillRect(f.ox + x * f.s, f.oy + (y + (fixed ? 0 : f.dy)) * f.s, w * f.s, h * f.s, c);
-}
-
-inline GuyFrame drawGuy(int ox, int oy, int s, const Pose& p) {
-  GuyFrame f{ox, oy, s, p.dy};
-
-  static const int8_t LEG_X[4] = {8, 12, 22, 26};
-  for (int i = 0; i < 4; i++) {
-    bool lifted = p.legs == L_TUCK || (p.legs == L_W1 && i % 2 == 0) || (p.legs == L_W2 && i % 2 == 1);
-    gr(f, LEG_X[i], 16, 2, lifted ? 2 : 4, p.col);
-  }
-
-  gr(f, 6, p.by, 24, 16, p.col);  // body
-
-  static const R8 ARMS[4][2] = {
-    {{2, 8, 4, 4}, {0, 0, 0, 0}},   // side
-    {{2, 11, 4, 4}, {0, 0, 0, 0}},  // down
-    {{2, 6, 4, 4}, {0, 0, 0, 0}},   // mid
-    {{2, 6, 4, 4}, {0, 2, 4, 4}},   // up
-  };
-  for (int side = 0; side < 2; side++) {
-    for (const R8& r : ARMS[side ? p.aR : p.aL]) {
-      if (!r.w) continue;
-      gr(f, side ? 36 - r.x - r.w : r.x, r.y + p.by, r.w, r.h, p.col);
-    }
-  }
-
-  static const R8 EYES[6][5] = {
-    {{0, 4, 2, 4}},                                                // open
-    {{0, 7, 2, 1}},                                                // blink
-    {{-1, 7, 4, 1}},                                               // closed
-    {{0, 3, 2, 5}},                                                // wide
-    {{-1, 6, 1, 2}, {0, 5, 2, 1}, {2, 6, 1, 2}},                   // happy ^ ^
-    {{-1, 4, 1, 1}, {2, 4, 1, 1}, {0, 5, 2, 2}, {-1, 7, 1, 1}, {2, 7, 1, 1}},  // x x
-  };
-  for (int ex : {10, 24}) {
-    for (const R8& r : EYES[p.eyes]) {
-      if (r.w) gr(f, ex + r.x + p.ex, r.y + p.ey + p.by, r.w, r.h, C_EYE);
-    }
-  }
-  if (p.blush) {
-    gr(f, 7, 10 + p.by, 2, 1, C_BLUSH);
-    gr(f, 27, 10 + p.by, 2, 1, C_BLUSH);
-  }
-  return f;
+inline void gr(const GuyFrame& f, int x, int y, int w, int h, uint16_t c) {
+  spr.fillRect(f.ox + x * f.s, f.oy + y * f.s, w * f.s, h * f.s, c);
 }
 
 // Speech bubble with "!" or "?"
@@ -83,19 +48,19 @@ inline void zzz(const GuyFrame& f, int bx, int by, uint32_t t) {
     float ph = fmodf(t / 1400.0f + i / 3.0f, 1.0f);
     int x = bx + lroundf(ph * 6), y = by - lroundf(ph * 14);
     uint16_t c = ph > 0.75f ? C_FAINT : C_MID;
-    gr(f, x, y, 4, 1, c, true);
-    gr(f, x + 2, y + 1, 1, 1, c, true);
-    gr(f, x + 1, y + 2, 1, 1, c, true);
-    gr(f, x, y + 3, 4, 1, c, true);
+    gr(f, x, y, 4, 1, c);
+    gr(f, x + 2, y + 1, 1, 1, c);
+    gr(f, x + 1, y + 2, 1, 1, c);
+    gr(f, x, y + 3, 4, 1, c);
   }
 }
 
 inline void spark(const GuyFrame& f, int x, int y, uint32_t t, int k) {
   if ((t / 260 + k) % 2) {
-    gr(f, x, y - 1, 1, 3, C_WARN, true);
-    gr(f, x - 1, y, 3, 1, C_WARN, true);
+    gr(f, x, y - 1, 1, 3, C_WARN);
+    gr(f, x - 1, y, 3, 1, C_WARN);
   } else {
-    gr(f, x, y, 1, 1, C_WARN, true);
+    gr(f, x, y, 1, 1, C_WARN);
   }
 }
 

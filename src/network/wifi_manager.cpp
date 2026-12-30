@@ -6,7 +6,7 @@
 #include <Arduino.h>
 
 static WiFiMulti g_multi;
-static bool hasSta = false;
+static bool g_hasStation = false;
 
 static void onWifiEvent(WiFiEvent_t event) {
     switch (event) {
@@ -20,26 +20,33 @@ static void onWifiEvent(WiFiEvent_t event) {
 
 bool wifiStart() {
     const Settings s = settingsGet();
-    hasSta = wifiHasAnySsid(s);
-    WiFi.onEvent(onWifiEvent);
+    bool hasSta = wifiHasAnySsid(s);
+    static bool listening = false;  // setup() calls this again if the AP fails
+    if (!listening) {
+        WiFi.onEvent(onWifiEvent);
+        listening = true;
+    }
     Serial.printf("[WiFi] default password=%d, STA enabled=%d\n",
                   strcmp(s.apPassword, AP_PASS_DEFAULT) == 0, hasSta);
 
-    WiFi.mode(hasSta ? WIFI_AP_STA : WIFI_AP);
-    if (!WiFi.softAP(AP_SSID_DEFAULT, s.apPassword)) {
-        Serial.println("[WiFi] AP failed");
+    g_hasStation = false;
+    if (!WiFi.mode(hasSta ? WIFI_AP_STA : WIFI_AP) ||
+        !WiFi.softAP(AP_SSID_DEFAULT, s.apPassword, 6, false) ||
+        WiFi.softAPSSID() != AP_SSID_DEFAULT) {
+        Serial.println("[WiFi] AP startup failed");
         return false;
     }
-    Serial.printf("[WiFi] SSID %s\n", WiFi.softAPSSID().c_str());
-    Serial.printf("[WiFi] AP ready @ %s\n", WiFi.softAPIP().toString().c_str());
+    Serial.printf("[WiFi] AP %s @ %s, channel %d\n", AP_SSID_DEFAULT,
+                  WiFi.softAPIP().toString().c_str(), WiFi.channel());
 
     if (hasSta) {
         WiFi.setAutoReconnect(true);
         int n = 0;
         for (int i = 0; i < WIFI_SLOTS; i++) {
             const char* ssid = wifiSsidAt(s, i);
-            if (ssid[0]) { g_multi.addAP(ssid, wifiPassAt(s, i)); n++; }
+            if (ssid[0] && g_multi.addAP(ssid, wifiPassAt(s, i))) n++;
         }
+        g_hasStation = n > 0;
         Serial.printf("[WiFi] %d network(s) configured — connecting to the strongest in range\n", n);
     }
     return true;
@@ -48,13 +55,15 @@ bool wifiStart() {
 // (Re)connect to the best configured network. Cheap when already connected;
 // re-scans (blocking ~2-6 s) at most every 5 s while disconnected, so a moved
 // device automatically switches to whichever saved network is now in range.
-void wifiMaintain() {
-    // WiFiMulti scans every channel even with an empty network list.
-    // Keep the radio on the setup AP while a client is configuring it.
-    if (!hasSta || WiFi.status() == WL_CONNECTED || WiFi.softAPgetStationNum()) return;
+// Scanning leaves the setup AP's channel, so it stops while someone uses the
+// portal. A phone that only sits on the hotspot must not block it: phones rejoin
+// by themselves at boot. It just gets longer gaps, so the page can still load.
+void wifiMaintain(bool portalInUse) {
+    if (!g_hasStation || portalInUse || WiFi.status() == WL_CONNECTED) return;
     static uint32_t last = 0;
     uint32_t now = millis();
-    if (last && now - last < 5000) return;
+    uint32_t interval = WiFi.softAPgetStationNum() ? 15000 : 5000;
+    if (last && now - last < interval) return;
     last = now;
     g_multi.run(6000);
 }

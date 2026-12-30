@@ -18,6 +18,9 @@ static const uint32_t FRAME_MS = 33;
 static const uint32_t DONE_MS = 8000;
 static const uint32_t AUTO_SLEEP_MS = 10UL * 60UL * 1000UL;
 static const int BL_CHANNEL = 0;
+// Top-left of the mascot's 129x140 cell; it stands at x 28-132, y 33-166.
+static const int MASCOT_X = 16;
+static const int MASCOT_Y = 30;
 
 static bool g_ready = false;
 static bool g_hasData = false;
@@ -31,6 +34,8 @@ static Settings g_settings = {};
 static ManualView g_view = VIEW_MAIN;
 static Screen g_screen = SCR_IDLE;
 static uint32_t g_screenAt = 0;
+static bool g_firstFrame = true;
+static bool g_greet = false;   // wave once: after boot and on wake-up
 static uint32_t g_lastFrame = 0;
 static uint32_t g_lastInteraction = 0;
 static uint32_t g_doneRevision = 0;
@@ -160,11 +165,9 @@ static void drawUsageBar(int x, int y, int w, uint8_t pct) {
 
 static void drawIdle(uint32_t t) {
     topBar(g_proxyConfigured ? "READY" : "NO LIVE STATUS");
-    Pose p; uint32_t cycle = t % 6000;
-    if ((cycle > 2000 && cycle < 2180) || (cycle > 5200 && cycle < 5380)) p.eyes = E_BLINK;
-    if (cycle > 3000 && cycle < 3800) p.ex = -1;
-    else if (cycle > 3800 && cycle < 4600) p.ex = 1;
-    p.blush = true; drawGuy(28, 76, 3, p);
+    uint32_t greetMs = g_greet ? mascotAnimMs(MA_GREET) : 0;
+    if (t < greetMs) drawMascot(MA_GREET, t, MASCOT_X, MASCOT_Y);
+    else drawMascot(MA_IDLE, t - greetMs, MASCOT_X, MASCOT_Y);
     const UsageBlock& u = g_usage.fiveHour.available ? g_usage.fiveHour : g_usage.sevenDay;
     if (g_settings.showUsagePct) {
         text(g_usage.fiveHour.available ? "5h usage" : "7d usage", 234, 36, COL_MUTED, TC_DATUM);
@@ -183,8 +186,8 @@ static void drawIdle(uint32_t t) {
 }
 
 static void drawThinking(uint32_t t) {
-    topBar("THINKING"); Pose p; p.ex = 1; p.ey = -1; p.by = (t / 600) % 2;
-    GuyFrame f = drawGuy(28, 78, 3, p); thought(f, 22, -16, t);
+    topBar("THINKING"); drawMascot(MA_THINKING, t, MASCOT_X - 10, MASCOT_Y);
+    thought(GuyFrame{108, 24, 2}, 0, 0, t);
     text("Thinking...", 172, 26, COL_TEXT, TL_DATUM, 4);
     char elapsed[16]; formatDuration(g_status.elapsedSec, elapsed, sizeof(elapsed));
     text("Elapsed", 172, 66, COL_MUTED); text(elapsed, 308, 66, COL_TEXT, TR_DATUM);
@@ -204,11 +207,9 @@ static void drawThinking(uint32_t t) {
 }
 
 static void drawWorking(uint32_t t) {
-    topBar("WORKING"); float phase = (t % 4200) / 4200.0f;
-    float tri = phase < .5f ? phase * 2 : 2 - phase * 2; bool step = (t / 170) % 2;
-    Pose p; p.legs = step ? L_W1 : L_W2; p.aL = step ? A_MID : A_SIDE;
-    p.aR = step ? A_SIDE : A_MID; p.ex = phase < .5f ? 1 : -1;
-    drawGuy(14 + 3 * lroundf(tri * 10), 78, 3, p);
+    topBar("WORKING"); float phase = (t % 4800) / 4800.0f;
+    float tri = phase < .5f ? phase * 2 : 2 - phase * 2;
+    drawMascot(phase < .5f ? MA_RUN_RIGHT : MA_RUN_LEFT, t, MASCOT_X - 25 + lroundf(tri * 52), MASCOT_Y);
     const char* tool = g_status.tool[0] ? g_status.tool : "Tool";
     int badgeW = min(g_spr.textWidth(tool) + 14, 136);
     g_spr.fillRoundRect(172, 30, badgeW, 20, 4, COL_ACCENT); text(tool, 172 + badgeW / 2, 33, COL_BG, TC_DATUM);
@@ -222,9 +223,8 @@ static void drawWorking(uint32_t t) {
 }
 
 static void drawDone(uint32_t t) {
-    topBar("DONE"); int dy = hop(t, 1000, 7); bool air = dy < -1;
-    Pose p; p.eyes = E_HAPPY; p.blush = true; p.dy = dy; p.legs = air ? L_TUCK : L_STAND; p.aL = p.aR = A_UP;
-    GuyFrame f = drawGuy(28, 78, 3, p); spark(f, -3, -6, t, 0); spark(f, 39, -4, t, 1); spark(f, 42, 10, t, 0);
+    topBar("DONE"); drawMascot(MA_DONE, t, MASCOT_X, MASCOT_Y + hop(t, 1000, 12));
+    GuyFrame f{0, 0, 3}; spark(f, 6, 16, t, 0); spark(f, 47, 14, t, 1); spark(f, 50, 30, t, 0);
     text("All done", 172, 42, COL_SUCCESS, TL_DATUM, 4);
     char elapsed[20]; formatDuration(g_status.elapsedSec, elapsed, sizeof(elapsed));
     text("Time", 172, 88, COL_MUTED); text(elapsed, 308, 88, COL_TEXT, TR_DATUM);
@@ -233,9 +233,8 @@ static void drawDone(uint32_t t) {
 }
 
 static void drawError(uint32_t t) {
-    topBar("STOPPED"); int shake = (t % 2200) < 450 ? ((t / 70) % 2 ? 3 : -3) : 0;
-    Pose p; p.eyes = E_X; p.aL = p.aR = A_DOWN; p.by = 1;
-    GuyFrame f = drawGuy(28 + shake, 78, 3, p); sweatDrop(f, 33, -3);
+    topBar("STOPPED"); drawMascot(MA_ERROR, t, MASCOT_X, MASCOT_Y);
+    sweatDrop(GuyFrame{0, 0, 3}, 42, 18);
     text("Stopped", 172, 38, COL_DANGER, TL_DATUM, 4);
     char msg[96]; fitText(g_errorStatus.message[0] ? g_errorStatus.message : "Codex stopped", msg, sizeof(msg), 136);
     text(msg, 172, 82, COL_MUTED); buttonTabs("Dismiss", "Dismiss");
@@ -288,16 +287,15 @@ static void drawUsageDetail() {
 }
 
 static void drawOffline(uint32_t t) {
-    topBar("OFFLINE"); Pose p; p.eyes = E_CLOSED; p.aL = p.aR = A_DOWN; p.by = (t / 1500) % 2;
-    GuyFrame f = drawGuy(28, 78, 3, p); zzz(f, 32, -6, t);
+    topBar("OFFLINE"); drawMascot(MA_OFFLINE, t, MASCOT_X, MASCOT_Y);
     text("Proxy offline", 172, 44, COL_WARNING, TL_DATUM, 4); text("Keeping last usage", 172, 84, COL_MUTED);
     if (g_usage.valid) { char pct[20]; snprintf(pct, sizeof(pct), "5h  %u%%", g_usage.fiveHour.utilization); text(pct, 172, 108, COL_TEXT); }
     buttonTabs("Usage", "Sleep");
 }
 
 static void drawSleep(uint32_t t) {
-    Pose p; p.eyes = E_CLOSED; p.aL = p.aR = A_DOWN; p.by = (t / 1500) % 2; p.col = COL_SLEEP_BODY;
-    GuyFrame f = drawGuy(28, 78, 3, p); zzz(f, 32, -6, t);
+    drawMascot(MA_SLEEP, t, MASCOT_X, MASCOT_Y, true);
+    zzz(GuyFrame{0, 0, 3}, 40, 19, t);
     char clockText[16] = "--:--"; time_t now = time(nullptr);
     if (now > 1000000000L) { struct tm local; localtime_r(&now, &local); strftime(clockText, sizeof(clockText), "%H:%M", &local); }
     text(clockText, 172, 34, COL_MUTED, TL_DATUM, 7); text("Nothing running", 172, 108, COL_SLEEP_TEXT); buttonTabs(nullptr, "Wake");
@@ -317,7 +315,11 @@ static Screen pickScreen(uint32_t now) {
 }
 
 static void renderFrame(uint32_t now) {
-    Screen next = pickScreen(now); if (next != g_screen) { g_screen = next; g_screenAt = now; }
+    Screen next = pickScreen(now);
+    if (g_firstFrame || next != g_screen) {
+        g_greet = g_firstFrame || g_screen == SCR_SLEEP;
+        g_firstFrame = false; g_screen = next; g_screenAt = now;
+    }
     bool sleeping = next == SCR_SLEEP; if (sleeping != g_lastSleep) { applyBrightness(sleeping ? 5 : g_userBrightness); g_lastSleep = sleeping; }
     uint32_t t = now - g_screenAt; g_spr.fillSprite(COL_BG);
     switch (next) {

@@ -3,6 +3,7 @@
 #include "../models/usage_data.h"
 #include "../models/dashboard_status.h"
 #include "../display/display.h"
+#include "../display/mascot.h"
 #include <ESPAsyncWebServer.h>
 #include <ArduinoJson.h>
 #include <Arduino.h>
@@ -20,6 +21,10 @@ static portMUX_TYPE g_dashboardMux = portMUX_INITIALIZER_UNLOCKED;
 static constexpr size_t SETTINGS_BODY_MAX = 2200;
 static volatile bool g_restartRequested = false;
 static volatile uint32_t g_restartRequestedAt = 0;
+
+static constexpr uint32_t PORTAL_IN_USE_MS = 60000;
+static volatile bool g_portalUsed = false;
+static volatile uint32_t g_portalUsedAt = 0;
 
 struct SettingsPostBody {
     size_t length;
@@ -69,8 +74,8 @@ canvas{display:block;width:100%;border:5px solid #020609;border-radius:12px;marg
 <p>選用與電腦同一區網的 2.4 GHz 網路。儲存後請重新啟動裝置。</p>
 <div id="wifiList"></div>
 <details><summary>其他網路（最多 4 組）</summary><div id="extras"></div></details>
-<details><summary>Codex Proxy 與熱點設定</summary>
-<label>代理網址<input id="proxyUrl" type="url" placeholder="http://192.168.x.x:8788/usage"></label>
+<details id="proxySetup"><summary>Codex Proxy 與熱點設定</summary>
+<label>代理網址<input id="proxyUrl" type="url" placeholder="http://192.168.x.x:8787/usage"></label>
 <label>配對金鑰<input id="proxyToken" type="password" placeholder="留空保留原金鑰"></label>
 <p>請勿輸入 OpenAI 登入憑證。</p>
 <label>用量更新間隔（秒）<input type="number" id="refreshMs" min="5" step="1"></label>
@@ -96,6 +101,7 @@ canvas{display:block;width:100%;border:5px solid #020609;border-radius:12px;marg
 <script>
 const S = 2, W = 320, H = 170;
 let cfg = {}, live = {};
+let touched = false;  // used since the last poll; the device then pauses its Wi-Fi search
 
 function setStatus(msg, ok) {
   const el = document.getElementById('status');
@@ -130,15 +136,18 @@ async function loadSettings() {
     }
     document.getElementById('proxyUrl').value    = cfg.proxyUrl   || '';
     document.getElementById('proxyToken').value  = '';
-    document.getElementById('refreshMs').value   = (cfg.refreshMs || 60000) / 1000;
+    if (!cfg.proxyUrl) document.getElementById('proxySetup').open = true;  // required on first setup
+    document.getElementById('refreshMs').value   = (cfg.refreshMs || 30000) / 1000;
     document.getElementById('apPassword').value  = '';
     document.getElementById('save').disabled = false;
   } catch(e) { setStatus('設定讀取失敗，請重新整理', false); }
 }
 
 async function loadStatus() {
+  const query = touched ? '?editing=1' : '';
+  touched = false;
   try {
-    const r = await fetch('/api/status');
+    const r = await fetch('/api/status' + query);
     live = await r.json();
     const fh = live.fiveHour || {}, sd = live.sevenDay || {};
     let label = live.valid
@@ -157,7 +166,7 @@ async function saveSettings() {
     show7dPct:       document.getElementById('show7dPct').checked,
     showResetTime:   document.getElementById('showResetTime').checked,
     proxyUrl:        document.getElementById('proxyUrl').value.trim(),
-    refreshMs:       1000 * Number(document.getElementById('refreshMs').value) || 60000,
+    refreshMs:       1000 * Number(document.getElementById('refreshMs').value) || 30000,
   };
   body.wifi = [];
   for (let i = 0; i < 4; i++) {
@@ -214,16 +223,47 @@ async function restartDevice() {
   if (!confirm('確定重新啟動？熱點會暫時中斷。')) return;
   try {
     const r = await fetch('/api/restart', { method: 'POST' });
+    touched = false;
     if (r.ok) setStatus('正在重新啟動…');
     else setStatus('重新啟動失敗', false);
   } catch(e) { setStatus('請重新連接設定熱點'); }
 }
 
+// Still mascot frames from the device: 8-byte header (w, h, x, y as uint16 LE),
+// then big-endian RGB565 on COL_BG, which is cleared here. A failed load is
+// retried on a later redraw.
+const mascotFrames = {}, MASCOT_RETRY_MS = 5000, MASCOT_BG = 0x1086;
+function mascotStill(screen) {
+  const name = screen === 'working' ? 'run_right' : screen;
+  const entry = mascotFrames[name] || (mascotFrames[name] = { nextTry: 0 });
+  if (!entry.frame && Date.now() >= entry.nextTry) {
+    entry.nextTry = Infinity;
+    loadMascot(name).then(frame => { entry.frame = frame; drawPreview(); })
+      .catch(() => { entry.nextTry = Date.now() + MASCOT_RETRY_MS; });
+  }
+  return entry.frame;
+}
+async function loadMascot(name) {
+  const res = await fetch('/api/mascot?name=' + name);
+  if (!res.ok) throw new Error('mascot ' + res.status);
+  const data = new DataView(await res.arrayBuffer());
+  const w = data.getUint16(0, true), h = data.getUint16(2, true);
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d'), image = ctx.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) {
+    const c = data.getUint16(8 + i * 2), r = c >> 11, g = (c >> 5) & 63, b = c & 31;
+    image.data.set([r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2, c === MASCOT_BG ? 0 : 255], i * 4);
+  }
+  ctx.putImageData(image, 0, 0);
+  return { canvas, x: data.getUint16(4, true), y: data.getUint16(6, true) };
+}
+
 function drawPreview() {
   const canvas = document.getElementById('oled');
   const ctx = canvas.getContext('2d');
-  const ORANGE = '#d97757', MUTED = '#a8a29e', TEXT = '#fff', GREEN = '#34d399';
-  ctx.fillStyle = '#000';
+  const ACCENT = '#c7a5ff', MUTED = '#bbc5ee', TEXT = '#fff', GREEN = '#59f5c3';
+  ctx.fillStyle = '#101330';
   ctx.fillRect(0, 0, W * S, H * S);
   const d = live.dashboard || {}, screen = d.screen || 'idle';
   const fh = live.fiveHour || {}, sd = live.sevenDay || {};
@@ -235,7 +275,8 @@ function drawPreview() {
   };
   const font = (n, bold=false) => ctx.font = (bold ? 'bold ' : '') + (n*S) + 'px monospace';
   const label = (v,x,y,c=TEXT,n=12,b=false) => { ctx.fillStyle=c; font(n,b); ctx.fillText(v || '',x*S,y*S); };
-  const bar = (x,y,w,p) => { ctx.fillStyle='#292524';ctx.fillRect(x*S,y*S,w*S,7*S);ctx.fillStyle=p>80?'#f87171':p>60?'#fbbf24':GREEN;ctx.fillRect(x*S,y*S,Math.round(w*Math.min(p||0,100)/100)*S,7*S); };
+  const usageColor = p => p>80?'#ff668b':p>60?'#ffd45a':p>30?'#65d9ff':GREEN;
+  const bar = (x,y,w,p) => { ctx.fillStyle='#292524';ctx.fillRect(x*S,y*S,w*S,7*S);ctx.fillStyle=usageColor(p);ctx.fillRect(x*S,y*S,Math.round(w*Math.min(p||0,100)/100)*S,7*S); };
   const resetAt = block => {
     if (!block || !block.resetsAt) return NaN;
     let at = new Date(block.resetsAt).getTime();
@@ -252,14 +293,17 @@ function drawPreview() {
     const minutes = Math.max(0, Math.floor((at - Date.now()) / 60000));
     return Math.floor(minutes / 60) + ':' + String(minutes % 60).padStart(2,'0');
   };
-  const mascot = (mood='normal') => {
-    ctx.fillStyle=ORANGE;ctx.beginPath();ctx.roundRect(32*S,54*S,103*S,83*S,22*S);ctx.fill();
-    ctx.strokeStyle='#1c1917';ctx.lineWidth=4*S;
-    if(mood==='error'){ctx.beginPath();ctx.moveTo(57*S,76*S);ctx.lineTo(70*S,89*S);ctx.moveTo(70*S,76*S);ctx.lineTo(57*S,89*S);ctx.moveTo(96*S,76*S);ctx.lineTo(109*S,89*S);ctx.moveTo(109*S,76*S);ctx.lineTo(96*S,89*S);ctx.stroke();}
-    else {ctx.beginPath();ctx.moveTo(58*S,82*S);ctx.lineTo(70*S,82*S);ctx.moveTo(96*S,82*S);ctx.lineTo(108*S,82*S);ctx.stroke();}
-    if(mood==='sleep')label('Z z',120,55,MUTED,13,true);
+  // Same still frame and position as the LCD; drawn once it has loaded.
+  const mascot = (dx=0) => {
+    const m = mascotStill(screen);
+    if (!m) return;
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = screen==='sleep' ? 9/16 : 1;
+    ctx.drawImage(m.canvas, (16+dx+m.x)*S, (30+m.y)*S, m.canvas.width*S, m.canvas.height*S);
+    ctx.globalAlpha = 1;
+    if(screen==='sleep')label('Z z',134,60,MUTED,13,true);
   };
-  const title = (suffix) => {ctx.fillStyle='#292524';ctx.fillRect(0,0,W*S,18*S);label((d.project||'CODEX')+'   '+suffix,6,13,MUTED,10,true);if((d.activeCount||0)>1)label('+'+(d.activeCount-1),275,13,ORANGE,10,true);};
+  const title = (suffix) => {ctx.fillStyle='#292524';ctx.fillRect(0,0,W*S,18*S);label((d.project||'CODEX')+'   '+suffix,6,13,MUTED,10,true);if((d.activeCount||0)>1)label('+'+(d.activeCount-1),275,13,ACCENT,10,true);};
   const elapsed = () => {const s=d.elapsedSec||0;return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
   const tokens = value => {if(value<1000)return String(value);if(value<1000000)return value%1000===0?(value/1000)+'k':(value/1000).toFixed(1)+'k';return (value/1000000).toFixed(1)+'m';};
 
@@ -278,27 +322,30 @@ function drawPreview() {
         label(cd,306,y+38,TEXT,11);ctx.textAlign='left';
       }
       const p=b.available?(b.utilization||0):0;
-      label(b.available?p+'%':'--',14,y+42,b.available?(p>80?'#f87171':p>60?'#fbbf24':GREEN):MUTED,20,true);
+      label(b.available?p+'%':'--',14,y+42,b.available?(usageColor(p)):MUTED,20,true);
       if(options.showProgressBar&&b.available)bar(96,y+29,156,p);
     };
-    card('5 HOURS',fh,26);
-    if(options.show7dPct){ctx.fillStyle='#26303a';ctx.fillRect(14*S,87*S,292*S,1*S);card('7 DAYS',sd,92);}
-    const sc=live.stale?'#fbbf24':GREEN;ctx.fillStyle=sc;ctx.beginPath();ctx.arc(18*S,162*S,3*S,0,7);ctx.fill();
+    card('CODEX 5H',fh,26);
+    if(options.show7dPct){ctx.fillStyle='#394775';ctx.fillRect(14*S,87*S,292*S,1*S);card('CODEX 7D',sd,92);}
+    const sc=live.stale?'#ffd45a':GREEN;ctx.fillStyle=sc;ctx.beginPath();ctx.arc(18*S,162*S,3*S,0,7);ctx.fill();
     label(live.stale?'STALE':'LIVE',26,166,sc,10,true);label('updated '+(live.timestamp||'--:--:--'),76,166,MUTED,10);return;
   }
-  if(screen==='sleep'){mascot('sleep');label(new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),172,82,MUTED,32,true);label('Nothing running',172,116,'#57534e',11);return;}
-  title(screen.toUpperCase()); mascot(screen==='error'?'error':screen==='offline'?'sleep':'normal');
-  if(screen==='idle') {const u=fh.available?fh:sd,p=u.available?(u.utilization||0):0;if(options.showUsagePct){label(fh.available?'5h usage':'7d usage',184,48,MUTED,11);label(u.available?p+'%':'--',184,92,p>80?'#f87171':GREEN,30,true);}if(options.showProgressBar&&u.available)bar(184,111,112,p);if(options.showResetTime&&u.resetsAt)label('reset in '+reset(u),184,138,MUTED,10);if(live.stale)label('STALE',8,160,'#fbbf24',10,true);}
+  if(screen==='sleep'){mascot();label(new Date().toLocaleTimeString([],{hourCycle:'h23',hour:'2-digit',minute:'2-digit'}),172,82,MUTED,32,true);label('Nothing running',172,116,'#909bc5',11);return;}
+  title(screen.toUpperCase()); mascot(screen==='thinking'?-10:0);
+  if(screen==='idle') {const u=fh.available?fh:sd,p=u.available?(u.utilization||0):0;if(options.showUsagePct){label(fh.available?'5h usage':'7d usage',184,48,MUTED,11);label(u.available?p+'%':'--',184,92,u.available?usageColor(p):MUTED,30,true);}if(options.showProgressBar&&u.available)bar(184,111,112,p);if(options.showResetTime&&u.resetsAt)label('reset in '+reset(u),184,138,MUTED,10);if(live.stale)label('STALE',8,160,'#ffd45a',10,true);}
   if(screen==='thinking'){const stale=(d.metricsAgeSec||0)>300;label('Thinking...',172,47,TEXT,20,true);label('Elapsed',172,78,MUTED,11);label(elapsed(),264,78,TEXT,11);label('Tokens',172,104,MUTED,11);label(d.metricsAvailable?(stale?'~':'')+tokens(d.contextTokens||0):'--',264,104,stale?MUTED:TEXT,11);label('Model',172,130,MUTED,11);label((d.model||'--').slice(0,14),230,130,d.model?TEXT:MUTED,10);}
-  if(screen==='working'){label(d.tool||'Tool',172,48,ORANGE,15,true);label((d.target||'').slice(0,20),172,76,TEXT,10);if(d.tasksTotal)label('Tasks '+d.tasksDone+' / '+d.tasksTotal,172,105,MUTED,11);label(elapsed(),264,140,MUTED,10);}
+  if(screen==='working'){label(d.tool||'Tool',172,48,ACCENT,15,true);label((d.target||'').slice(0,20),172,76,TEXT,10);if(d.tasksTotal)label('Tasks '+d.tasksDone+' / '+d.tasksTotal,172,105,MUTED,11);label(elapsed(),264,140,MUTED,10);}
   if(screen==='done'){label('All done',172,61,GREEN,21,true);label('Time  '+elapsed(),172,98,MUTED,11);}
-  if(screen==='error'){label('Stopped',172,58,'#f87171',20,true);label((d.message||'Codex stopped').slice(0,20),172,93,MUTED,10);}
-  if(screen==='offline'){label('Proxy offline',172,62,'#fbbf24',18,true);label('Keeping last usage',172,96,MUTED,10);}
+  if(screen==='error'){label('Stopped',172,58,'#ff668b',20,true);label((d.message||'Codex stopped').slice(0,20),172,93,MUTED,10);}
+  if(screen==='offline'){label('Proxy offline',172,62,'#ffd45a',18,true);label('Keeping last usage',172,96,MUTED,10);}
 }
 
 document.querySelectorAll('input[type=checkbox]').forEach(el => {
   el.addEventListener('change', drawPreview);
 });
+
+for (const type of ['pointerdown', 'keydown', 'input'])
+  document.addEventListener(type, () => { touched = true; });
 
 loadSettings().then(drawPreview);
 loadStatus();
@@ -321,9 +368,28 @@ static bool requireApRequest(AsyncWebServerRequest* req) {
     return false;
 }
 
+static void markPortalUsed() {
+    g_portalUsedAt = millis();
+    g_portalUsed = true;
+}
+
 static void handleRoot(AsyncWebServerRequest* req) {
     if (!requireApRequest(req)) return;
+    markPortalUsed();
     AsyncWebServerResponse* response = req->beginResponse(200, "text/html", HTML_PAGE);
+    response->addHeader("Cache-Control", "no-store");
+    req->send(response);
+}
+
+static void handleGetMascot(AsyncWebServerRequest* req) {
+    if (!requireApRequest(req)) return;
+    const uint8_t* data = nullptr;
+    size_t len = 0;
+    if (!req->hasParam("name") || !mascotStill(req->getParam("name")->value().c_str(), &data, &len)) {
+        req->send(404, "application/json", "{\"error\":\"unknown mascot\"}");
+        return;
+    }
+    AsyncWebServerResponse* response = req->beginResponse(200, "application/octet-stream", data, len);
     response->addHeader("Cache-Control", "no-store");
     req->send(response);
 }
@@ -332,8 +398,6 @@ static void handleGetSettings(AsyncWebServerRequest* req) {
     if (!requireApRequest(req)) return;
     const Settings s = settingsGet();
     JsonDocument doc;
-    doc["sessionKey"]      = "";            // never echoed
-    doc["orgId"]           = s.orgId;
     doc["proxyUrl"]        = s.proxyUrl;
     doc["proxyToken"]      = "";            // never echoed
     JsonArray wifi = doc["wifi"].to<JsonArray>();
@@ -357,6 +421,8 @@ static void handleGetSettings(AsyncWebServerRequest* req) {
 
 static void handleGetStatus(AsyncWebServerRequest* req) {
     if (!requireApRequest(req)) return;
+    // The page polls every second, also when nobody looks at it.
+    if (req->hasParam("editing")) markPortalUsed();
 
     UsageData usage;
     DashboardStatus dashboard;
@@ -402,7 +468,6 @@ static void handleGetStatus(AsyncWebServerRequest* req) {
     };
     addBlock("fiveHour",    usage.fiveHour);
     addBlock("sevenDay",    usage.sevenDay);
-    addBlock("sevenDayOpus", usage.sevenDayOpus);
 
     String out;
     serializeJson(doc, out);
@@ -453,8 +518,7 @@ static void applySettingsJson(const char* buf, size_t len, AsyncWebServerRequest
         req->send(400, "application/json", "{\"error\":\"JSON object required\"}");
         return;
     }
-    if (!validOptionalString(doc, "sessionKey", sizeof(Settings::sessionKey) - 1, req)
-        || !validOptionalString(doc, "proxyUrl", sizeof(Settings::proxyUrl) - 1, req)
+    if (!validOptionalString(doc, "proxyUrl", sizeof(Settings::proxyUrl) - 1, req)
         || !validOptionalString(doc, "proxyToken", sizeof(Settings::proxyToken) - 1, req)
         || !validOptionalString(doc, "apPassword", sizeof(Settings::apPassword) - 1, req)
         || !validOptionalBool(doc, "showUsagePct", req)
@@ -515,14 +579,6 @@ static void applySettingsJson(const char* buf, size_t len, AsyncWebServerRequest
     Settings s = settingsGet();
     bool restartRequired = false;
 
-    if (!doc["sessionKey"].isNull()) {
-        const char* sk = doc["sessionKey"].as<const char*>();
-        if (sk && strlen(sk) > 0) {
-            if (strcmp(s.sessionKey, sk) != 0)
-                s.orgId[0] = '\0';  // new key → force org rediscovery
-            snprintf(s.sessionKey, sizeof(s.sessionKey), "%s", sk);
-        }
-    }
     if (!doc["proxyUrl"].isNull())
         snprintf(s.proxyUrl, sizeof(s.proxyUrl), "%s", doc["proxyUrl"].as<const char*>());
     if (!doc["proxyToken"].isNull()) {
@@ -636,6 +692,7 @@ void webServerStart(UsageData& usageData) {
     g_server.on("/",             HTTP_GET, handleRoot);
     g_server.on("/api/settings", HTTP_GET, handleGetSettings);
     g_server.on("/api/status",   HTTP_GET, handleGetStatus);
+    g_server.on("/api/mascot",   HTTP_GET, handleGetMascot);
 
     g_server.on("/api/settings", HTTP_POST,
         [](AsyncWebServerRequest* req) {
@@ -677,6 +734,10 @@ bool webServerConsumeSettingsChanged() {
     g_settingsChanged = false;
     portEXIT_CRITICAL(&g_dashboardMux);
     return changed;
+}
+
+bool webServerPortalInUse() {
+    return g_portalUsed && millis() - g_portalUsedAt < PORTAL_IN_USE_MS;
 }
 
 void webServerTick() {

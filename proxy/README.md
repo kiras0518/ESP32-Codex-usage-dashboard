@@ -1,19 +1,39 @@
-# Codex Proxy
+# Codex session proxy
 
-[繁體中文啟動與驗證](../docs/installation.zh-TW.md) · [English setup](../docs/installation.md)
+Run on the same computer and under the same user as Codex. Follow the [setup guide](../docs/installation.md) for the device and token.
 
-Run `python3 proxy/codex_proxy.py` from the project root with Python 3.9+ and the environment below. The setup guides generate and reuse a private key outside the repository. Keep the computer awake. The foreground command stops when its terminal closes.
+| Environment | Default | Purpose |
+| --- | --- | --- |
+| `CODEX_HOME` | `~/.codex` | Parent of the sessions directory |
+| `HOST` | `127.0.0.1` | Bind address. Set the host’s LAN IP for the ESP32. |
+| `PORT` | `8787` | HTTP port |
+| `AUTH_TOKEN` | Required | Dedicated bearer token, up to 95 printable ASCII characters |
 
-| Variable | Meaning |
-|---|---|
-| DASHBOARD_TOKEN | Required pairing secret, at least 16 characters. Use the guide's 48-character hex key |
-| HOST | Bind address. Default 127.0.0.1 only accepts local requests. Use the Mac LAN address for the board |
-| PORT | Default 8787. Both setup guides explicitly select 8788 to avoid an existing Claude proxy |
-| CODEX_HOME | Optional Codex directory containing auth.json and sessions. Defaults to ~/.codex |
+## Verify locally
 
-Both GET endpoints require `Authorization: Bearer <pairing-key>`. Use only on a trusted LAN. The server uses plain HTTP. Never send the Codex account token to the board.
+Run these in another shell with the same environment variables as the proxy.
 
-- `/usage` reads ChatGPT quota windows, caches successful results for 60 seconds and backs off 30 seconds on failure. Inspect valid and stale even for HTTP 200. Sign in again if authorization expires. The proxy does not renew credentials.
-- `/status` estimates activity from the latest eligible local session. It checks up to 12 recent files in the two newest date directories and reads up to the final 1 MiB per file. It skips the codex-auto-review model when identified.
+```sh
+base="http://${HOST:-127.0.0.1}:${PORT:-8787}"
+curl -fsS "$base/health"
+curl -fsS -H "Authorization: Bearer $AUTH_TOKEN" "$base/usage"
+curl -fsS -H "Authorization: Bearer $AUTH_TOKEN" "$base/status"
+```
 
-The Claude service and hooks in this repository are separate legacy tools. Do not install them for Codex.
+| GET endpoint | Result |
+| --- | --- |
+| `/health` | Public liveness check. A healthy process can have no sessions. |
+| `/usage` | Authenticated. Each of `fiveHour` and `sevenDay` has `available`, `utilization` and UTC `resetsAt`. Available windows include Unix `observedAt`, `dataAgeSec` and `stale`. |
+| `/usage?force=1` | Bypass the one-second scan interval. Reads only local files. |
+| `/status` | Authenticated. State, revision, elapsed seconds, active count, model and token metrics. Tool activity uses a generic label. |
+
+## How to interpret the readings
+
+The proxy incrementally reads the 32 most recently modified `sessions/**/rollout-*.jsonl` files. On restart it rereads those files. Use a dedicated session directory per account. The local record format can change across Codex versions.
+
+- The latest valid `token_count.rate_limits` observation wins independently per window. The proxy accepts 300 and 10080 minutes from either slot when the limit ID is `codex` or unspecified. Percentages round to the nearest integer. Missing values preserve earlier observations. Zero is valid.
+- After five minutes without updates the reading becomes stale. It expires at reset or, if unknown, after one window length. `valid: true` means the response is usable. Check each window’s `available` before displaying it.
+- Task starts and tool results indicate thinking. Tool calls indicate working. Completion or failure is reported for 15 seconds. Active sessions take precedence and time out after five minutes of inactivity.
+- `contextTokens` is the latest recorded nonzero `last_token_usage.total_tokens`, an estimate of recent request size. It does not measure account quota or exact context occupancy.
+
+For Linux, install [the sample user service](codex-usage-proxy.service) under `~/.config/systemd/user/`. Adjust the checkout path and create a private `~/.config/codex-dashboard.env` with HOST and AUTH_TOKEN lines. Run `systemctl --user daemon-reload` followed by `systemctl --user enable --now codex-usage-proxy`.

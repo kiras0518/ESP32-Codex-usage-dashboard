@@ -3,11 +3,6 @@
 #include "../models/dashboard_status.h"
 #include <stddef.h>
 
-// Fetches usage from https://claude.ai/api/organizations/{orgId}/usage.
-// sessionKey : Claude.ai session cookie value (from browser DevTools)
-// orgId      : cached org UUID buffer — auto-discovered and written if empty
-bool apiFetch(UsageData& out, const char* sessionKey, char* orgId, size_t orgIdLen);
-
 // Fetches usage from a local/Tailscale usage proxy (see proxy/README.md).
 // url   : full proxy endpoint, e.g. http://192.168.1.10:8787/usage
 //         or https://<node>.<tailnet>.ts.net/usage

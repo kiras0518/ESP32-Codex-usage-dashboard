@@ -6,4 +6,5 @@ void webServerStart(UsageData& usageData);
 void webServerUpdateDashboard(const UsageData& usage, const DashboardStatus& status,
                               bool reachable, bool proxyConfigured);
 bool webServerConsumeSettingsChanged();
+bool webServerPortalInUse();  // page opened or operated within the last minute
 void webServerTick();

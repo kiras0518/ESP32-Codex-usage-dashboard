@@ -1,0 +1,13 @@
+[Unit]
+Description=ESP32 Codex usage dashboard
+After=network-online.target
+
+[Service]
+EnvironmentFile=%h/.config/codex-dashboard.env
+ExecStart=/usr/bin/python3 %h/ESP32-Codex-usage-dashboard/proxy/codex_usage_proxy.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

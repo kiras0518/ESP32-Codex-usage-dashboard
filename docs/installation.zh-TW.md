@@ -8,9 +8,9 @@
 
 ## 1. 準備 Mac 和專案
 
-1. 取得 Codex 版專案資料夾，若為 ZIP 請先解壓縮。確認資料夾內有 `platformio.ini` 和 `proxy/codex_proxy.py`。若只有 Claude 代理，請換用 Codex 版本。
-2. 開啟「終端機」，輸入 `cd `（含空格），將專案資料夾拖進視窗，按 Return。
-3. 在這台 Mac 用 ChatGPT 帳號登入 Codex，執行一個簡短任務。執行 `python3 --version` 確認版本為 3.9 以上。缺少時請先[安裝 Python](https://www.python.org/downloads/macos/)。
+1. 開啟「終端機」，執行 `git clone https://github.com/kiras0518/ESP32-Codex-usage-dashboard.git` 下載專案。
+2. 執行 `cd ESP32-Codex-usage-dashboard` 進入專案資料夾。
+3. 在這台 Mac 用 Codex 執行一個簡短任務，讓代理有紀錄可讀。執行 `python3 --version` 確認版本為 3.10 以上。缺少時請先[安裝 Python](https://www.python.org/downloads/macos/)。
 4. 插上板子，逐行執行下列指令。工具會裝在獨立環境中。
 
 ```sh
@@ -32,7 +32,7 @@ PIO="$HOME/.venvs/esp32-codex/bin/pio"
 
 ## 3. 在 Mac 啟動代理
 
-在專案目錄執行 `lsof -nP -iTCP:8788 -sTCP:LISTEN`。若是自己的 Codex Proxy 正在執行，跳到第 4 步。若無輸出，貼上下方整段。範例假設 Wi-Fi 是 `en0`。用 `networksetup -listallhardwareports` 查看 Wi-Fi 下的 Device，必要時一起替換第 3、4 步的 `en0`。
+在專案目錄執行 `lsof -nP -iTCP:8787 -sTCP:LISTEN`。若是自己的 Codex Proxy 正在執行，跳到第 4 步。若無輸出，貼上下方整段。範例假設 Wi-Fi 是 `en0`。用 `networksetup -listallhardwareports` 查看 Wi-Fi 下的 Device，必要時一起替換第 3、4 步的 `en0`。
 
 ```sh
 start_codex_display() {
@@ -44,8 +44,8 @@ start_codex_display() {
     (umask 077 && openssl rand -hex 24 > "$dir/token") || return 1
   fi
   local key="$(cat "$dir/token")"
-  printf 'Proxy URL  http://%s:8788/usage\nPairing key  %s\n' "$host" "$key"
-  DASHBOARD_TOKEN="$key" HOST="$host" PORT=8788 python3 proxy/codex_proxy.py
+  printf 'Proxy URL  http://%s:8787/usage\nPairing key  %s\n' "$host" "$key"
+  AUTH_TOKEN="$key" HOST="$host" PORT=8787 python3 proxy/codex_usage_proxy.py
 }
 start_codex_display
 ```
@@ -62,13 +62,13 @@ import json, pathlib, subprocess, urllib.request
 host = subprocess.check_output(["ipconfig", "getifaddr", "en0"], text=True).strip()
 key = (pathlib.Path.home() / "Library/Application Support/ESP32Codex/token").read_text().strip()
 for path in ("usage", "status"):
-    req = urllib.request.Request(f"http://{host}:8788/{path}", headers={"Authorization": "Bearer " + key})
+    req = urllib.request.Request(f"http://{host}:8787/{path}", headers={"Authorization": "Bearer " + key})
     with urllib.request.urlopen(req, timeout=12) as response:
         print(path, response.status, json.load(response))
 PY
 ```
 
-確認 `usage 200`、`'valid': True`、`'stale': False`，且至少有一個可用的額度視窗。`status 200` 表示狀態端點可讀，沒執行任務時可為 `idle`。若失敗，先排除代理問題再配網。
+確認 `usage 200`，且至少有一個額度視窗為 `'available': True`。若兩個都是 `False`，先執行一次 Codex 任務再試。`'stale': True` 表示 Codex 已超過五分鐘沒有新紀錄。`status 200` 表示狀態端點可讀，沒執行任務時可為 `idle`。若失敗，先排除代理問題再配網。
 
 ## 5. 用手機配網
 
@@ -77,21 +77,23 @@ PY
 1. 手機加入 `ESP32-Codex-Dashboard`，初始密碼為 `dashboard1`。若提示沒有網際網路，選擇保持連線。
 2. 瀏覽器開啟 [http://192.168.4.1](http://192.168.4.1)。只有連上板子熱點時才能開啟。
 3. 在「連接 Wi-Fi」填入**家中或辦公室**的 2.4 GHz 網路名稱和密碼。請勿填入板子的熱點名稱。
-4. 展開「Codex Proxy 與熱點設定」，依表格填寫。
+4. 依表格填寫「Codex Proxy 與熱點設定」。尚未儲存過代理網址時，這一區會自動展開。
 
 | 欄位 | 填入內容 |
 |---|---|
-| 代理網址 | 第 3 步的完整網址，例如 `http://192.168.1.20:8788/usage`。請使用 Mac 的實際 IP，保留 `/usage` |
+| 代理網址 | 第 3 步的完整網址，例如 `http://192.168.1.20:8787/usage`。請使用 Mac 的實際 IP，保留 `/usage` |
 | 配對金鑰 | 第 3 步的 Pairing key，不加 `Bearer`。已配對且金鑰未變可留空。請勿貼上 OpenAI 憑證 |
-| 用量更新間隔（秒） | 建議 `60`，可填 5 到 3600 |
+| 用量更新間隔（秒） | 預設 `30`，可填 5 到 3600 |
 | 設定熱點密碼 | 換成自己記得的 8 到 32 個英數字元，下次連熱點要用新密碼 |
 
-5. 按「儲存設定」。若出現「重新啟動」，按下並確認。手機會暫時斷線，之後可回到平常的 Wi-Fi。
+5. 按「儲存設定」。若出現「重新啟動」，按下並確認。手機會暫時斷線，請切回平常的 Wi-Fi。有人使用設定頁後，板子最多會暫停搜尋網路一分鐘。
 
 ## 6. 確認板子真的收到資料
 
 - 等一個更新週期，短按上鍵切到用量頁。比對 LCD 和第 4 步 `fiveHour`、`sevenDay` 的 `utilization`。這是已用百分比，沒有提供的視窗不能當成 0%。
 - 短按上鍵回主畫面，在 Mac 執行 Codex 任務，觀察 Working 或 Done。短任務可能略過 Thinking。
-- 代理視窗應出現來自**板子 IP** 的 `GET /status` 和 `GET /usage` 並回傳 200。前者約每秒一次，後者依設定間隔。第 4 步由 Mac 發出的請求只能驗證代理。
+- 若畫面顯示 Offline，表示板子連不到代理，請看[故障排除](troubleshooting.zh-TW.md)。
 
-日後若 Mac 的 IP 改變，請重啟代理，回第 5 步更新網址。[按鍵與畫面說明](device-reference.zh-TW.md)
+日後若 Mac 的 IP 改變，請重啟代理，回第 5 步更新網址。[按鍵與畫面說明](device-reference.zh-TW.md) · [安全設定](security.zh-TW.md)
+
+Linux 可改用[使用者服務範例](../proxy/README.md)取代第 3 步。

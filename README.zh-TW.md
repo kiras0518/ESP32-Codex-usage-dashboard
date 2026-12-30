@@ -1,17 +1,40 @@
-# ESP32 Codex 用量顯示器
+# ESP32 Codex 使用量儀表板
 
-**[第一次安裝，從這裡開始](docs/installation.zh-TW.md)** · [English](README.md) · [故障排除](docs/troubleshooting.zh-TW.md)
+[English](README.md) | 繁體中文
 
-用 LILYGO T-Display S3 查看 Codex 的 5 小時與 7 天**已用額度**、重置時間和最近任務狀態。Mac 上的 Python 代理負責抓取資料，開發板透過 Wi-Fi 顯示結果。請讓 Mac 保持喚醒並持續執行代理。
+在 LILYGO T-Display S3 的 320×170 螢幕上，查看本機 Codex 的 5 小時及 7 天用量、重置倒數、模型與工作狀態。
 
-| 目前進度 | 下一步 |
-|---|---|
-| 剛拿到開發板 | [從安裝工具和燒錄開始](docs/installation.zh-TW.md) |
-| 已燒錄，尚未配網 | 從安裝指南第 3 步啟動代理，再用手機設定 Wi-Fi |
-| 已配對，Mac 剛重開機 | 重跑第 3 步，沿用原金鑰。若代理已啟動，直接做第 4、6 步 |
+```text
+Codex 工作階段 (.jsonl) → Python Proxy → Wi-Fi → ESP32-S3
+```
 
-教學使用 macOS、Python 3.9 以上和 2.4 GHz Wi-Fi。無須安裝 Syrtis、Claude hooks 或填寫 Cookie。
+Proxy 讀取本機最新 32 個工作階段檔案。用量來自 Codex 寫入的配額快照，與 API 帳單無關。沒有配額紀錄時顯示 `--`。多個帳號共用同一資料夾時，讀值可能混合，請分開設定 `CODEX_HOME`。
 
-限可信任的區網使用。HTTP 會明文傳送資料與配對金鑰。首次配網請更換熱點密碼，請勿將代理開放至網際網路。
+## 快速開始
 
-[按鍵與畫面](docs/device-reference.zh-TW.md) · [代理設定](proxy/README.md) · [MIT 授權](LICENSE)
+1. 在執行 Codex 的電腦上啟動 Python 3.10+ Proxy，設定專用權杖。
+2. 用 PlatformIO 將韌體燒錄至 LILYGO T-Display S3。
+3. 連上 `ESP32-Codex-Dashboard`，前往 `http://192.168.4.1` 設定 Wi-Fi、Proxy 網址和權杖。新版使用獨立設定區，升級後須重新設定。
+
+[完整安裝步驟](docs/installation.zh-TW.md) · [按鍵和設定](docs/device-reference.zh-TW.md) · [Proxy API](proxy/README.md) · [疑難排解](docs/troubleshooting.zh-TW.md) · [隱私與安全](docs/security.zh-TW.md)
+
+## 看懂畫面
+
+深夜極光配色採深靛藍底，搭配像素動畫角色：待命時站立、思考時托腮、執行工具時奔跑、完成時跳躍，休眠時打瞌睡。圖格取自 Codex pet 的 spritesheet；要換角色，替換 `assets/mascot/spritesheet.webp`、執行 `python3 scripts/build_mascot.py`（需要 Pillow）後重新燒錄。用量頁以台北時間（UTC+8）顯示重置和更新時刻。下載後可用瀏覽器開啟[畫面預覽](docs/layout-preview.html)。
+
+| 已用比例 | 顏色 |
+| --- | --- |
+| 0–30% | 薄荷綠 |
+| 31–60% | 冰藍 |
+| 61–80% | 金黃 |
+| 81–100% | 玫瑰紅 |
+
+## 建置與測試
+
+```bash
+pio run
+python3 -m unittest discover -s scripts
+python3 -m unittest discover -s proxy
+```
+
+[MIT](LICENSE)
