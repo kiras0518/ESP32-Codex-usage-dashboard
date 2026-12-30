@@ -123,7 +123,7 @@ static void topBar(const char* suffix = nullptr) {
     g_spr.fillRect(0, 0, SCREEN_W, 18, COL_HEADER);
     char title[64];
     const DashboardStatus& header = g_screen == SCR_ERROR ? g_errorStatus : g_status;
-    char fallback[16] = "CLAUDE";
+    char fallback[16] = "CODEX";
     if (!header.project[0]) {
         time_t now = time(nullptr);
         if (now > 1000000000L) {
@@ -236,7 +236,7 @@ static void drawError(uint32_t t) {
     topBar("STOPPED"); drawMascot(MA_ERROR, t, MASCOT_X, MASCOT_Y);
     sweatDrop(GuyFrame{0, 0, 3}, 42, 18);
     text("Stopped", 172, 38, COL_DANGER, TL_DATUM, 4);
-    char msg[96]; fitText(g_errorStatus.message[0] ? g_errorStatus.message : "Claude Code stopped", msg, sizeof(msg), 136);
+    char msg[96]; fitText(g_errorStatus.message[0] ? g_errorStatus.message : "Codex stopped", msg, sizeof(msg), 136);
     text(msg, 172, 82, COL_MUTED); buttonTabs("Dismiss", "Dismiss");
 }
 

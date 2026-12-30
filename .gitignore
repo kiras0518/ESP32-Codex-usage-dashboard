@@ -7,8 +7,6 @@
 .vscode/launch.json
 .vscode/ipch
 
-# Internal dev/spec notes — not relevant to users of this repo
-claude_esp32_dashboard_spec.md
 
 # Old FastAPI backend — superseded by direct HTTPS on the ESP32
 backend/
@@ -23,9 +21,12 @@ credentials.json
 # Local machine/reference files — not required to build the dashboard
 .DS_Store
 syrtis-main/
-.claude/settings.local.json
-.claude_review_state.json
 
 # Python bytecode (proxy)
 __pycache__/
 *.pyc
+
+.*settings.local.json
+.*/settings.local.json
+.*_review_state.json
+.codex/

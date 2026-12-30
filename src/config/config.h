@@ -33,13 +33,10 @@
 #define COL_HEADER       0x214A  // #252954
 #define COL_SLEEP_TEXT   0x94D8  // #909BC5
 
-#define AP_SSID_DEFAULT  "ESP32-Claude-Dashboard"
+#define AP_SSID_DEFAULT  "ESP32-Codex-Dashboard"
 #define AP_PASS_DEFAULT  "dashboard1"
-
-#define CLAUDE_ORG_URL   "https://claude.ai/api/organizations"
-#define CLAUDE_USAGE_FMT "https://claude.ai/api/organizations/%s/usage"
 
 #define REFRESH_MS_DEFAULT  30000UL
 
-#define PREFS_NS   "claude-dash"
+#define PREFS_NS   "codex-dash"
 #define PREFS_VER  3   // v3: added proxyUrl/proxyToken

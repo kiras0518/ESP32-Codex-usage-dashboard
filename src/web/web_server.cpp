@@ -33,26 +33,26 @@ static const char HTML_PAGE[] PROGMEM = R"rawhtml(<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Claude Dashboard</title>
+<title>Codex Dashboard</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:sans-serif;background:#1c1917;color:#e7e5e4;padding:16px;min-height:100vh}
-h1{color:#d97757;font-size:1.3rem;margin-bottom:16px;letter-spacing:.03em}
-h2{font-size:.78rem;text-transform:uppercase;letter-spacing:.12em;color:#a8a29e;margin-bottom:10px}
+h1{color:#c7a5ff;font-size:1.3rem;margin-bottom:16px;letter-spacing:.03em}
+h2{font-size:.78rem;text-transform:uppercase;letter-spacing:.12em;color:#bbc5ee;margin-bottom:10px}
 .card{background:#292524;border:1px solid #44403c;border-radius:10px;padding:16px;margin-bottom:14px}
 label.toggle{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:.9rem;cursor:pointer}
-label.toggle input{width:16px;height:16px;accent-color:#d97757;cursor:pointer}
+label.toggle input{width:16px;height:16px;accent-color:#c7a5ff;cursor:pointer}
 .field{margin:10px 0}
-.field>span{display:block;font-size:.8rem;color:#a8a29e;margin-bottom:4px}
+.field>span{display:block;font-size:.8rem;color:#bbc5ee;margin-bottom:4px}
 .field .hint{font-size:.72rem;color:#78716c;margin-top:3px}
 input[type=text],input[type=password],input[type=number]{
   width:100%;background:#1c1917;color:#e7e5e4;border:1px solid #57534e;
   border-radius:6px;padding:7px 10px;font-size:.9rem}
-input:focus{outline:none;border-color:#d97757}
+input:focus{outline:none;border-color:#c7a5ff}
 .readonly{opacity:.45;pointer-events:none}
 .btn-row{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
 button{border:none;border-radius:6px;padding:8px 18px;cursor:pointer;font-size:.88rem;font-weight:600;transition:background .15s}
-.btn-save{background:#d97757;color:#fff}.btn-save:hover{background:#c2603a}
+.btn-save{background:#c7a5ff;color:#101330}.btn-save:hover{background:#8073b6}
 .btn-reset{background:#44403c;color:#d6d3d1}.btn-reset:hover{background:#57534e}
 .btn-refresh{background:#1a3d2b;color:#86efac}.btn-refresh:hover{background:#166534}
 .btn-restart{display:none;background:#78350f;color:#fde68a}.btn-restart:hover{background:#92400e}
@@ -63,7 +63,7 @@ canvas{border:2px solid #44403c;border-radius:6px;display:block;margin:0 auto;im
 </style>
 </head>
 <body>
-<h1>Claude Usage Dashboard</h1>
+<h1>Codex Usage Dashboard</h1>
 
 <div class="card">
   <h2>Live Preview</h2>
@@ -91,25 +91,14 @@ canvas{border:2px solid #44403c;border-radius:6px;display:block;margin:0 auto;im
   <div id="wifiList"></div>
 
   <div class="field">
-    <span>Usage Proxy URL (recommended)</span>
+    <span>Codex Proxy URL</span>
     <input type="text" id="proxyUrl" placeholder="http://192.168.x.x:8787/usage or https://node.tailnet.ts.net/usage">
-    <div class="hint">If set, the device polls your local/Tailscale proxy instead of claude.ai — no cookie needed. See proxy/README.md.</div>
+    <div class="hint">Enter the Codex session proxy URL ending in /usage. See proxy/README.md.</div>
   </div>
 
   <div class="field">
     <span>Proxy Bearer Token</span>
-    <input type="password" id="proxyToken" placeholder="Leave blank to keep current / none">
-  </div>
-
-  <div class="field">
-    <span>Claude Cookie Header (legacy mode)</span>
-    <input type="password" id="sessionKey" placeholder="Paste full Cookie header value">
-    <div class="hint">Chrome DevTools → Network → any claude.ai request → Request Headers → <b>Cookie</b> → copy full value</div>
-  </div>
-
-  <div class="field">
-    <span>Org ID (auto-discovered)</span>
-    <input type="text" id="orgIdDisplay" class="readonly" readonly>
+    <input type="password" id="proxyToken" placeholder="Leave blank to keep current">
   </div>
 
   <div class="field">
@@ -137,7 +126,7 @@ let cfg = {}, live = {};
 
 function setStatus(msg, ok) {
   const el = document.getElementById('status');
-  el.style.color = ok === false ? '#f87171' : '#34d399';
+  el.style.color = ok === false ? '#ff668b' : '#59f5c3';
   el.textContent = msg;
   if (ok !== false) setTimeout(() => { el.textContent = ''; }, 3000);
 }
@@ -169,8 +158,6 @@ async function loadSettings() {
     document.getElementById('proxyToken').value  = '';
     document.getElementById('refreshMs').value   = cfg.refreshMs  || 30000;
     document.getElementById('apPassword').value  = '';
-    document.getElementById('sessionKey').value  = '';
-    document.getElementById('orgIdDisplay').value = cfg.orgId || '(not yet discovered)';
   } catch(e) { setStatus('Failed to load settings', false); }
 }
 
@@ -204,10 +191,8 @@ async function saveSettings() {
     if (pw) slot.password = pw;
     body.wifi.push(slot);
   }
-  const sk = document.getElementById('sessionKey').value.trim();
   const ap = document.getElementById('apPassword').value;
   const pt = document.getElementById('proxyToken').value.trim();
-  if (sk) body.sessionKey   = sk;
   if (ap) body.apPassword   = ap;
   if (pt) body.proxyToken   = pt;
 
@@ -292,7 +277,7 @@ async function loadMascot(name) {
 function drawPreview() {
   const canvas = document.getElementById('oled');
   const ctx = canvas.getContext('2d');
-  const ORANGE = '#d97757', MUTED = '#a8a29e', TEXT = '#fff', GREEN = '#34d399';
+  const ACCENT = '#c7a5ff', MUTED = '#bbc5ee', TEXT = '#fff', GREEN = '#59f5c3';
   ctx.fillStyle = '#101330';
   ctx.fillRect(0, 0, W * S, H * S);
   const d = live.dashboard || {}, screen = d.screen || 'idle';
@@ -305,7 +290,8 @@ function drawPreview() {
   };
   const font = (n, bold=false) => ctx.font = (bold ? 'bold ' : '') + (n*S) + 'px monospace';
   const label = (v,x,y,c=TEXT,n=12,b=false) => { ctx.fillStyle=c; font(n,b); ctx.fillText(v || '',x*S,y*S); };
-  const bar = (x,y,w,p) => { ctx.fillStyle='#292524';ctx.fillRect(x*S,y*S,w*S,7*S);ctx.fillStyle=p>80?'#f87171':p>60?'#fbbf24':GREEN;ctx.fillRect(x*S,y*S,Math.round(w*Math.min(p||0,100)/100)*S,7*S); };
+  const usageColor = p => p>80?'#ff668b':p>60?'#ffd45a':p>30?'#65d9ff':GREEN;
+  const bar = (x,y,w,p) => { ctx.fillStyle='#292524';ctx.fillRect(x*S,y*S,w*S,7*S);ctx.fillStyle=usageColor(p);ctx.fillRect(x*S,y*S,Math.round(w*Math.min(p||0,100)/100)*S,7*S); };
   const resetAt = block => {
     if (!block || !block.resetsAt) return NaN;
     let at = new Date(block.resetsAt).getTime();
@@ -332,7 +318,7 @@ function drawPreview() {
     ctx.globalAlpha = 1;
     if(screen==='sleep')label('Z z',134,60,MUTED,13,true);
   };
-  const title = (suffix) => {ctx.fillStyle='#292524';ctx.fillRect(0,0,W*S,18*S);label((d.project||'CLAUDE')+'   '+suffix,6,13,MUTED,10,true);if((d.activeCount||0)>1)label('+'+(d.activeCount-1),275,13,ORANGE,10,true);};
+  const title = (suffix) => {ctx.fillStyle='#292524';ctx.fillRect(0,0,W*S,18*S);label((d.project||'CODEX')+'   '+suffix,6,13,MUTED,10,true);if((d.activeCount||0)>1)label('+'+(d.activeCount-1),275,13,ACCENT,10,true);};
   const elapsed = () => {const s=d.elapsedSec||0;return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
   const tokens = value => {if(value<1000)return String(value);if(value<1000000)return value%1000===0?(value/1000)+'k':(value/1000).toFixed(1)+'k';return (value/1000000).toFixed(1)+'m';};
 
@@ -351,22 +337,22 @@ function drawPreview() {
         label(cd,306,y+38,TEXT,11);ctx.textAlign='left';
       }
       const p=b.available?(b.utilization||0):0;
-      label(b.available?p+'%':'--',14,y+42,b.available?(p>80?'#f87171':p>60?'#fbbf24':GREEN):MUTED,20,true);
+      label(b.available?p+'%':'--',14,y+42,b.available?(usageColor(p)):MUTED,20,true);
       if(options.showProgressBar&&b.available)bar(96,y+29,156,p);
     };
     card('5 HOURS',fh,26);
-    if(options.show7dPct){ctx.fillStyle='#26303a';ctx.fillRect(14*S,87*S,292*S,1*S);card('7 DAYS',sd,92);}
-    const sc=live.stale?'#fbbf24':GREEN;ctx.fillStyle=sc;ctx.beginPath();ctx.arc(18*S,162*S,3*S,0,7);ctx.fill();
+    if(options.show7dPct){ctx.fillStyle='#394775';ctx.fillRect(14*S,87*S,292*S,1*S);card('7 DAYS',sd,92);}
+    const sc=live.stale?'#ffd45a':GREEN;ctx.fillStyle=sc;ctx.beginPath();ctx.arc(18*S,162*S,3*S,0,7);ctx.fill();
     label(live.stale?'STALE':'LIVE',26,166,sc,10,true);label('updated '+(live.timestamp||'--:--:--'),76,166,MUTED,10);return;
   }
-  if(screen==='sleep'){mascot();label(new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),172,82,MUTED,32,true);label('Nothing running',172,116,'#57534e',11);return;}
+  if(screen==='sleep'){mascot();label(new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),172,82,MUTED,32,true);label('Nothing running',172,116,'#909bc5',11);return;}
   title(screen.toUpperCase()); mascot(screen==='thinking'?-10:0);
-  if(screen==='idle') {const u=fh.available?fh:sd,p=u.available?(u.utilization||0):0;if(options.showUsagePct){label(fh.available?'5h usage':'7d usage',184,48,MUTED,11);label(u.available?p+'%':'--',184,92,p>80?'#f87171':GREEN,30,true);}if(options.showProgressBar&&u.available)bar(184,111,112,p);if(options.showResetTime&&u.resetsAt)label('reset in '+reset(u),184,138,MUTED,10);if(live.stale)label('STALE',8,160,'#fbbf24',10,true);}
+  if(screen==='idle') {const u=fh.available?fh:sd,p=u.available?(u.utilization||0):0;if(options.showUsagePct){label(fh.available?'5h usage':'7d usage',184,48,MUTED,11);label(u.available?p+'%':'--',184,92,u.available?usageColor(p):MUTED,30,true);}if(options.showProgressBar&&u.available)bar(184,111,112,p);if(options.showResetTime&&u.resetsAt)label('reset in '+reset(u),184,138,MUTED,10);if(live.stale)label('STALE',8,160,'#ffd45a',10,true);}
   if(screen==='thinking'){const stale=(d.metricsAgeSec||0)>300;label('Thinking...',172,47,TEXT,20,true);label('Elapsed',172,78,MUTED,11);label(elapsed(),264,78,TEXT,11);label('Tokens',172,104,MUTED,11);label(d.metricsAvailable?(stale?'~':'')+tokens(d.contextTokens||0):'--',264,104,stale?MUTED:TEXT,11);label('Model',172,130,MUTED,11);label((d.model||'--').slice(0,14),230,130,d.model?TEXT:MUTED,10);}
-  if(screen==='working'){label(d.tool||'Tool',172,48,ORANGE,15,true);label((d.target||'').slice(0,20),172,76,TEXT,10);if(d.tasksTotal)label('Tasks '+d.tasksDone+' / '+d.tasksTotal,172,105,MUTED,11);label(elapsed(),264,140,MUTED,10);}
+  if(screen==='working'){label(d.tool||'Tool',172,48,ACCENT,15,true);label((d.target||'').slice(0,20),172,76,TEXT,10);if(d.tasksTotal)label('Tasks '+d.tasksDone+' / '+d.tasksTotal,172,105,MUTED,11);label(elapsed(),264,140,MUTED,10);}
   if(screen==='done'){label('All done',172,61,GREEN,21,true);label('Time  '+elapsed(),172,98,MUTED,11);}
-  if(screen==='error'){label('Stopped',172,58,'#f87171',20,true);label((d.message||'Claude Code stopped').slice(0,20),172,93,MUTED,10);}
-  if(screen==='offline'){label('Proxy offline',172,62,'#fbbf24',18,true);label('Keeping last usage',172,96,MUTED,10);}
+  if(screen==='error'){label('Stopped',172,58,'#ff668b',20,true);label((d.message||'Codex stopped').slice(0,20),172,93,MUTED,10);}
+  if(screen==='offline'){label('Proxy offline',172,62,'#ffd45a',18,true);label('Keeping last usage',172,96,MUTED,10);}
 }
 
 document.querySelectorAll('input[type=checkbox]').forEach(el => {
@@ -418,8 +404,6 @@ static void handleGetSettings(AsyncWebServerRequest* req) {
     if (!requireApRequest(req)) return;
     const Settings s = settingsGet();
     JsonDocument doc;
-    doc["sessionKey"]      = "";            // never echoed
-    doc["orgId"]           = s.orgId;
     doc["proxyUrl"]        = s.proxyUrl;
     doc["proxyToken"]      = "";            // never echoed
     JsonArray wifi = doc["wifi"].to<JsonArray>();
@@ -488,7 +472,6 @@ static void handleGetStatus(AsyncWebServerRequest* req) {
     };
     addBlock("fiveHour",    usage.fiveHour);
     addBlock("sevenDay",    usage.sevenDay);
-    addBlock("sevenDayOpus", usage.sevenDayOpus);
 
     String out;
     serializeJson(doc, out);
@@ -539,8 +522,7 @@ static void applySettingsJson(const char* buf, size_t len, AsyncWebServerRequest
         req->send(400, "application/json", "{\"error\":\"JSON object required\"}");
         return;
     }
-    if (!validOptionalString(doc, "sessionKey", sizeof(Settings::sessionKey) - 1, req)
-        || !validOptionalString(doc, "proxyUrl", sizeof(Settings::proxyUrl) - 1, req)
+    if (!validOptionalString(doc, "proxyUrl", sizeof(Settings::proxyUrl) - 1, req)
         || !validOptionalString(doc, "proxyToken", sizeof(Settings::proxyToken) - 1, req)
         || !validOptionalString(doc, "apPassword", sizeof(Settings::apPassword) - 1, req)
         || !validOptionalBool(doc, "showUsagePct", req)
@@ -601,14 +583,6 @@ static void applySettingsJson(const char* buf, size_t len, AsyncWebServerRequest
     Settings s = settingsGet();
     bool restartRequired = false;
 
-    if (!doc["sessionKey"].isNull()) {
-        const char* sk = doc["sessionKey"].as<const char*>();
-        if (sk && strlen(sk) > 0) {
-            if (strcmp(s.sessionKey, sk) != 0)
-                s.orgId[0] = '\0';  // new key → force org rediscovery
-            snprintf(s.sessionKey, sizeof(s.sessionKey), "%s", sk);
-        }
-    }
     if (!doc["proxyUrl"].isNull())
         snprintf(s.proxyUrl, sizeof(s.proxyUrl), "%s", doc["proxyUrl"].as<const char*>());
     if (!doc["proxyToken"].isNull()) {

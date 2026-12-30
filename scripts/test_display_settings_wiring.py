@@ -23,7 +23,6 @@ class DisplaySettingsWiringTests(unittest.TestCase):
             )
 
         self.assertIn("if(options.show7dPct)", preview)
-        self.assertNotIn("show7dOpus", source)
         self.assertIn("if(options.showProgressBar&&b.available)", preview)
         self.assertIn("if(options.showResetTime&&b.resetsAt)", preview)
 
@@ -39,8 +38,6 @@ class DisplaySettingsWiringTests(unittest.TestCase):
             "if (g_settings.showResetTime && block.resetsAt[0])",
         ):
             self.assertIn(condition, source)
-        self.assertNotIn("show7dOpus", source)
-        self.assertNotIn("\"OPUS\"", source)
 
     def test_saved_settings_trigger_immediate_display_update(self):
         main = (ROOT / "src/main.cpp").read_text()

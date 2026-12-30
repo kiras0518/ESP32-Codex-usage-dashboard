@@ -4,9 +4,6 @@
 #include <stdint.h>
 #include "../config/config.h"
 
-// Minimal drawing contract used by mascot.h. The original ui.h came from the
-// Claude Buddy firmware and pulled in that app's entire state model; this
-// project only needs the sprite, poses, and mascot palette.
 extern TFT_eSprite g_spr;
 extern TFT_eSprite& spr;
 

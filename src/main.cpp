@@ -63,10 +63,6 @@ static void networkTask(void*) {
                 bool ok = false;
                 if (settings.proxyUrl[0]) {
                     ok = apiFetchProxy(usage, settings.proxyUrl, settings.proxyToken, forced);
-                } else if (settings.sessionKey[0]) {
-                    bool hadOrg = settings.orgId[0] != '\0';
-                    ok = apiFetch(usage, settings.sessionKey, settings.orgId, sizeof(settings.orgId));
-                    if (!hadOrg && settings.orgId[0]) settingsSave(settings);
                 }
                 if (ok) publishUsage(usage);
                 else {
@@ -145,7 +141,10 @@ void setup() {
 
     if (!displayInit()) Serial.println("[Display] LCD init failed — sprite allocation needs PSRAM");
     displayShowStatus("Booting...");
-    wifiStart();
+    while (!wifiStart()) {
+        displayShowStatus("AP failed, retrying");
+        delay(5000);
+    }
 
     const Settings settings = settingsGet();
     if (wifiHasAnySsid(settings)) {

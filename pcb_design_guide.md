@@ -1,4 +1,4 @@
-# PCB Design Engineering Guide — Claude Usage Dashboard
+# PCB Design Engineering Guide — Codex Usage Dashboard
 
 ## ESP32 + SSD1306 OLED Production Board (Altium Designer)
 

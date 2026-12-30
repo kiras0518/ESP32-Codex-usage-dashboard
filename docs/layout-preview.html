@@ -124,7 +124,7 @@
         <div class="field"><label for="elapsed">Elapsed 秒</label><input id="elapsed" type="number" min="0" value="754"></div>
         <div class="field"><label for="tokens">Tokens</label><input id="tokens" type="number" min="0" value="128400"></div>
         <div class="field"><label for="metricsAge">Metrics age</label><input id="metricsAge" type="number" min="0" value="45"></div>
-        <div class="field"><label for="model">Model</label><input id="model" type="text" value="Claude Sonnet 4.5"></div>
+        <div class="field"><label for="model">Model</label><input id="model" type="text" value="GPT-5"></div>
         <div class="field"><label for="tool">Tool</label><input id="tool" type="text" value="Edit"></div>
         <div class="field"><label for="target">Target</label><input id="target" type="text" value="src/display/display.cpp"></div>
         <div class="field"><label for="tasksDone">Tasks</label><div class="tool-row"><input id="tasksDone" type="number" min="0" value="3"><span>/</span><input id="tasksTotal" type="number" min="0" value="8"></div></div>
@@ -350,7 +350,7 @@ function renderFrame() {
   fb.fill(C.COL_BG);
   const u = s.has5h ? s.u : 0;
 
-  drawFont4TL('CLAUDE USAGE', 10, 6, C.COL_ACCENT, 'header');
+  drawFont4TL('CODEX USAGE', 10, 6, C.COL_ACCENT, 'header');
 
   if (s.act !== 'unknown') {                                     // status pill
     const done = s.act === 'idle';
@@ -620,7 +620,7 @@ function formatTokens(n){ if(n<1000)return String(n); if(n<1e6)return n%1000===0
 
 function topBar(suffix, s) {
   fillRect(0,0,W,18,C.COL_HEADER,'topbar');
-  const title = fitText(`${s.project||'CLAUDE'}${suffix?`   ${suffix}`:''}`,205);
+  const title = fitText(`${s.project||'CODEX'}${suffix?`   ${suffix}`:''}`,205);
   drawText(title,6,3,C.COL_MUTED,'TL',2,'header');
   if(s.activeCount>1){ const count=`+${s.activeCount-1}`; fillRoundRect(218,2,28,14,7,C.COL_ACCENT,'active'); drawText(count,232,3,C.COL_BG,'TC',2,'activeText'); }
 }
@@ -659,7 +659,7 @@ function drawDone(s){
 }
 function drawStopped(s){
   topBar('STOPPED',s);drawMascot('error',s.t,lp('mascotX'),lp('mascotY'));sweatDrop({ox:0,oy:0,s:3},42,18);
-  drawText('Stopped',lp('contentX'),lp('titleY'),C.COL_DANGER,'TL',4,'title');drawText(fitText(s.message||'Claude Code stopped',136),lp('contentX'),lp('messageY'),C.COL_MUTED,'TL',2,'message');buttonTabs('Dismiss','Dismiss');
+  drawText('Stopped',lp('contentX'),lp('titleY'),C.COL_DANGER,'TL',4,'title');drawText(fitText(s.message||'Codex stopped',136),lp('contentX'),lp('messageY'),C.COL_MUTED,'TL',2,'message');buttonTabs('Dismiss','Dismiss');
 }
 function usageCard(label,pct,available,y,s,tag,resetAt,countdown){
   drawText(label,lp('labelX'),y,C.COL_MUTED,'TL',2,`${tag}Label`);
