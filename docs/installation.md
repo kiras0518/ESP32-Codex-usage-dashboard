@@ -78,7 +78,7 @@ Under 連接 Wi-Fi enter your home or office 2.4 GHz network name and password. 
 | 用量更新間隔（秒） | Default 30, range 5–3600 |
 | 設定熱點密碼 | Choose a new 8–32 character alphanumeric hotspot password |
 
-Tap 儲存設定 to save, then 重新啟動 to restart if shown. Switch your phone back to normal Wi-Fi: the board does not search for networks while a device is on its hotspot. Use the new hotspot password for later changes.
+Tap 儲存設定 to save, then 重新啟動 to restart if shown. Switch your phone back to normal Wi-Fi. The board pauses its network search for up to a minute after someone uses the settings page. Use the new hotspot password for later changes.
 
 ## 6. Verify the display
 

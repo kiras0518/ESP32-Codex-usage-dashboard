@@ -22,6 +22,10 @@ static constexpr size_t SETTINGS_BODY_MAX = 2200;
 static volatile bool g_restartRequested = false;
 static volatile uint32_t g_restartRequestedAt = 0;
 
+static constexpr uint32_t PORTAL_IN_USE_MS = 60000;
+static volatile bool g_portalUsed = false;
+static volatile uint32_t g_portalUsedAt = 0;
+
 struct SettingsPostBody {
     size_t length;
     bool rejected;
@@ -97,6 +101,7 @@ canvas{display:block;width:100%;border:5px solid #020609;border-radius:12px;marg
 <script>
 const S = 2, W = 320, H = 170;
 let cfg = {}, live = {};
+let touched = false;  // used since the last poll; the device then pauses its Wi-Fi search
 
 function setStatus(msg, ok) {
   const el = document.getElementById('status');
@@ -139,8 +144,10 @@ async function loadSettings() {
 }
 
 async function loadStatus() {
+  const query = touched ? '?editing=1' : '';
+  touched = false;
   try {
-    const r = await fetch('/api/status');
+    const r = await fetch('/api/status' + query);
     live = await r.json();
     const fh = live.fiveHour || {}, sd = live.sevenDay || {};
     let label = live.valid
@@ -216,6 +223,7 @@ async function restartDevice() {
   if (!confirm('確定重新啟動？熱點會暫時中斷。')) return;
   try {
     const r = await fetch('/api/restart', { method: 'POST' });
+    touched = false;
     if (r.ok) setStatus('正在重新啟動…');
     else setStatus('重新啟動失敗', false);
   } catch(e) { setStatus('請重新連接設定熱點'); }
@@ -336,6 +344,9 @@ document.querySelectorAll('input[type=checkbox]').forEach(el => {
   el.addEventListener('change', drawPreview);
 });
 
+for (const type of ['pointerdown', 'keydown', 'input'])
+  document.addEventListener(type, () => { touched = true; });
+
 loadSettings().then(drawPreview);
 loadStatus();
 setInterval(loadStatus, 1000);
@@ -357,8 +368,14 @@ static bool requireApRequest(AsyncWebServerRequest* req) {
     return false;
 }
 
+static void markPortalUsed() {
+    g_portalUsedAt = millis();
+    g_portalUsed = true;
+}
+
 static void handleRoot(AsyncWebServerRequest* req) {
     if (!requireApRequest(req)) return;
+    markPortalUsed();
     AsyncWebServerResponse* response = req->beginResponse(200, "text/html", HTML_PAGE);
     response->addHeader("Cache-Control", "no-store");
     req->send(response);
@@ -404,6 +421,8 @@ static void handleGetSettings(AsyncWebServerRequest* req) {
 
 static void handleGetStatus(AsyncWebServerRequest* req) {
     if (!requireApRequest(req)) return;
+    // The page polls every second, also when nobody looks at it.
+    if (req->hasParam("editing")) markPortalUsed();
 
     UsageData usage;
     DashboardStatus dashboard;
@@ -715,6 +734,10 @@ bool webServerConsumeSettingsChanged() {
     g_settingsChanged = false;
     portEXIT_CRITICAL(&g_dashboardMux);
     return changed;
+}
+
+bool webServerPortalInUse() {
+    return g_portalUsed && millis() - g_portalUsedAt < PORTAL_IN_USE_MS;
 }
 
 void webServerTick() {

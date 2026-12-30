@@ -60,6 +60,19 @@ class DisplaySettingsWiringTests(unittest.TestCase):
         self.assertIn('os.getenv("PORT", "8787")', proxy)
         self.assertIn("http://192.168.x.x:8787/usage", web)
 
+    def test_only_portal_use_pauses_the_wifi_search(self):
+        wifi = (ROOT / "src/network/wifi_manager.cpp").read_text()
+        main = (ROOT / "src/main.cpp").read_text()
+        web = (ROOT / "src/web/web_server.cpp").read_text()
+
+        self.assertIn(
+            "if (!g_hasStation || portalInUse || WiFi.status() == WL_CONNECTED) return;",
+            wifi,
+        )
+        self.assertIn("wifiMaintain(webServerPortalInUse());", main)
+        self.assertIn('if (req->hasParam("editing")) markPortalUsed();', web)
+        self.assertIn("touched ? '?editing=1' : ''", web)
+
     def test_saved_settings_trigger_immediate_display_update(self):
         main = (ROOT / "src/main.cpp").read_text()
         web = (ROOT / "src/web/web_server.cpp").read_text()

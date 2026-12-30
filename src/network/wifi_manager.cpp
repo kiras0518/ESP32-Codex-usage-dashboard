@@ -55,13 +55,15 @@ bool wifiStart() {
 // (Re)connect to the best configured network. Cheap when already connected;
 // re-scans (blocking ~2-6 s) at most every 5 s while disconnected, so a moved
 // device automatically switches to whichever saved network is now in range.
-void wifiMaintain() {
-    // WiFiMulti scans every channel, even with no saved networks. Keep the radio
-    // on the setup AP while a client is configuring it.
-    if (!g_hasStation || WiFi.status() == WL_CONNECTED || WiFi.softAPgetStationNum()) return;
+// Scanning leaves the setup AP's channel, so it stops while someone uses the
+// portal. A phone that only sits on the hotspot must not block it: phones rejoin
+// by themselves at boot. It just gets longer gaps, so the page can still load.
+void wifiMaintain(bool portalInUse) {
+    if (!g_hasStation || portalInUse || WiFi.status() == WL_CONNECTED) return;
     static uint32_t last = 0;
     uint32_t now = millis();
-    if (last && now - last < 5000) return;
+    uint32_t interval = WiFi.softAPgetStationNum() ? 15000 : 5000;
+    if (last && now - last < interval) return;
     last = now;
     g_multi.run(6000);
 }

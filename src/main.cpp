@@ -178,7 +178,7 @@ void setup() {
 
 void loop() {
     uint32_t now = millis();
-    wifiMaintain();
+    wifiMaintain(webServerPortalInUse());
     if (!g_ntpStarted && wifiIsConnected()) {
         configTime(0, 0, "pool.ntp.org", "time.nist.gov");
         setenv("TZ", "CST-8", 1);
