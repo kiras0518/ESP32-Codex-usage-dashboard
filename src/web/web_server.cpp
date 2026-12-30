@@ -3,6 +3,7 @@
 #include "../models/usage_data.h"
 #include "../models/dashboard_status.h"
 #include "../display/display.h"
+#include "../display/mascot.h"
 #include <ESPAsyncWebServer.h>
 #include <ArduinoJson.h>
 #include <Arduino.h>
@@ -258,11 +259,41 @@ async function restartDevice() {
   } catch(e) { setStatus('Device is restarting…'); }
 }
 
+// Still mascot frames from the device: 8-byte header (w, h, x, y as uint16 LE),
+// then big-endian RGB565 on COL_BG, which is cleared here. A failed load is
+// retried on a later redraw.
+const mascotFrames = {}, MASCOT_RETRY_MS = 5000, MASCOT_BG = 0x1086;
+function mascotStill(screen) {
+  const name = screen === 'working' ? 'run_right' : screen;
+  const entry = mascotFrames[name] || (mascotFrames[name] = { nextTry: 0 });
+  if (!entry.frame && Date.now() >= entry.nextTry) {
+    entry.nextTry = Infinity;
+    loadMascot(name).then(frame => { entry.frame = frame; drawPreview(); })
+      .catch(() => { entry.nextTry = Date.now() + MASCOT_RETRY_MS; });
+  }
+  return entry.frame;
+}
+async function loadMascot(name) {
+  const res = await fetch('/api/mascot?name=' + name);
+  if (!res.ok) throw new Error('mascot ' + res.status);
+  const data = new DataView(await res.arrayBuffer());
+  const w = data.getUint16(0, true), h = data.getUint16(2, true);
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d'), image = ctx.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) {
+    const c = data.getUint16(8 + i * 2), r = c >> 11, g = (c >> 5) & 63, b = c & 31;
+    image.data.set([r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2, c === MASCOT_BG ? 0 : 255], i * 4);
+  }
+  ctx.putImageData(image, 0, 0);
+  return { canvas, x: data.getUint16(4, true), y: data.getUint16(6, true) };
+}
+
 function drawPreview() {
   const canvas = document.getElementById('oled');
   const ctx = canvas.getContext('2d');
   const ORANGE = '#d97757', MUTED = '#a8a29e', TEXT = '#fff', GREEN = '#34d399';
-  ctx.fillStyle = '#000';
+  ctx.fillStyle = '#101330';
   ctx.fillRect(0, 0, W * S, H * S);
   const d = live.dashboard || {}, screen = d.screen || 'idle';
   const fh = live.fiveHour || {}, sd = live.sevenDay || {};
@@ -291,12 +322,15 @@ function drawPreview() {
     const minutes = Math.max(0, Math.floor((at - Date.now()) / 60000));
     return Math.floor(minutes / 60) + ':' + String(minutes % 60).padStart(2,'0');
   };
-  const mascot = (mood='normal') => {
-    ctx.fillStyle=ORANGE;ctx.beginPath();ctx.roundRect(32*S,54*S,103*S,83*S,22*S);ctx.fill();
-    ctx.strokeStyle='#1c1917';ctx.lineWidth=4*S;
-    if(mood==='error'){ctx.beginPath();ctx.moveTo(57*S,76*S);ctx.lineTo(70*S,89*S);ctx.moveTo(70*S,76*S);ctx.lineTo(57*S,89*S);ctx.moveTo(96*S,76*S);ctx.lineTo(109*S,89*S);ctx.moveTo(109*S,76*S);ctx.lineTo(96*S,89*S);ctx.stroke();}
-    else {ctx.beginPath();ctx.moveTo(58*S,82*S);ctx.lineTo(70*S,82*S);ctx.moveTo(96*S,82*S);ctx.lineTo(108*S,82*S);ctx.stroke();}
-    if(mood==='sleep')label('Z z',120,55,MUTED,13,true);
+  // Same still frame and position as the LCD; drawn once it has loaded.
+  const mascot = (dx=0) => {
+    const m = mascotStill(screen);
+    if (!m) return;
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = screen==='sleep' ? 9/16 : 1;
+    ctx.drawImage(m.canvas, (16+dx+m.x)*S, (30+m.y)*S, m.canvas.width*S, m.canvas.height*S);
+    ctx.globalAlpha = 1;
+    if(screen==='sleep')label('Z z',134,60,MUTED,13,true);
   };
   const title = (suffix) => {ctx.fillStyle='#292524';ctx.fillRect(0,0,W*S,18*S);label((d.project||'CLAUDE')+'   '+suffix,6,13,MUTED,10,true);if((d.activeCount||0)>1)label('+'+(d.activeCount-1),275,13,ORANGE,10,true);};
   const elapsed = () => {const s=d.elapsedSec||0;return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
@@ -325,8 +359,8 @@ function drawPreview() {
     const sc=live.stale?'#fbbf24':GREEN;ctx.fillStyle=sc;ctx.beginPath();ctx.arc(18*S,162*S,3*S,0,7);ctx.fill();
     label(live.stale?'STALE':'LIVE',26,166,sc,10,true);label('updated '+(live.timestamp||'--:--:--'),76,166,MUTED,10);return;
   }
-  if(screen==='sleep'){mascot('sleep');label(new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),172,82,MUTED,32,true);label('Nothing running',172,116,'#57534e',11);return;}
-  title(screen.toUpperCase()); mascot(screen==='error'?'error':screen==='offline'?'sleep':'normal');
+  if(screen==='sleep'){mascot();label(new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),172,82,MUTED,32,true);label('Nothing running',172,116,'#57534e',11);return;}
+  title(screen.toUpperCase()); mascot(screen==='thinking'?-10:0);
   if(screen==='idle') {const u=fh.available?fh:sd,p=u.available?(u.utilization||0):0;if(options.showUsagePct){label(fh.available?'5h usage':'7d usage',184,48,MUTED,11);label(u.available?p+'%':'--',184,92,p>80?'#f87171':GREEN,30,true);}if(options.showProgressBar&&u.available)bar(184,111,112,p);if(options.showResetTime&&u.resetsAt)label('reset in '+reset(u),184,138,MUTED,10);if(live.stale)label('STALE',8,160,'#fbbf24',10,true);}
   if(screen==='thinking'){const stale=(d.metricsAgeSec||0)>300;label('Thinking...',172,47,TEXT,20,true);label('Elapsed',172,78,MUTED,11);label(elapsed(),264,78,TEXT,11);label('Tokens',172,104,MUTED,11);label(d.metricsAvailable?(stale?'~':'')+tokens(d.contextTokens||0):'--',264,104,stale?MUTED:TEXT,11);label('Model',172,130,MUTED,11);label((d.model||'--').slice(0,14),230,130,d.model?TEXT:MUTED,10);}
   if(screen==='working'){label(d.tool||'Tool',172,48,ORANGE,15,true);label((d.target||'').slice(0,20),172,76,TEXT,10);if(d.tasksTotal)label('Tasks '+d.tasksDone+' / '+d.tasksTotal,172,105,MUTED,11);label(elapsed(),264,140,MUTED,10);}
@@ -363,6 +397,19 @@ static bool requireApRequest(AsyncWebServerRequest* req) {
 static void handleRoot(AsyncWebServerRequest* req) {
     if (!requireApRequest(req)) return;
     AsyncWebServerResponse* response = req->beginResponse(200, "text/html", HTML_PAGE);
+    response->addHeader("Cache-Control", "no-store");
+    req->send(response);
+}
+
+static void handleGetMascot(AsyncWebServerRequest* req) {
+    if (!requireApRequest(req)) return;
+    const uint8_t* data = nullptr;
+    size_t len = 0;
+    if (!req->hasParam("name") || !mascotStill(req->getParam("name")->value().c_str(), &data, &len)) {
+        req->send(404, "application/json", "{\"error\":\"unknown mascot\"}");
+        return;
+    }
+    AsyncWebServerResponse* response = req->beginResponse(200, "application/octet-stream", data, len);
     response->addHeader("Cache-Control", "no-store");
     req->send(response);
 }
@@ -675,6 +722,7 @@ void webServerStart(UsageData& usageData) {
     g_server.on("/",             HTTP_GET, handleRoot);
     g_server.on("/api/settings", HTTP_GET, handleGetSettings);
     g_server.on("/api/status",   HTTP_GET, handleGetStatus);
+    g_server.on("/api/mascot",   HTTP_GET, handleGetMascot);
 
     g_server.on("/api/settings", HTTP_POST,
         [](AsyncWebServerRequest* req) {
